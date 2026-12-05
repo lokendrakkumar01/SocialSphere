@@ -13,6 +13,13 @@ export const api = axios.create({
 // Request interceptor to attach JWT Access Token
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    // The instance-wide JSON header makes Axios serialize FormData as JSON,
+    // leaving Multer with no file. Let the browser set multipart/form-data
+    // with its required boundary for upload requests.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      config.headers.delete('Content-Type');
+    }
+
     const token = localStorage.getItem('socialsphere_access_token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
