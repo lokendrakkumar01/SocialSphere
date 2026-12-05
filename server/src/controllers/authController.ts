@@ -6,6 +6,7 @@ import { hashPassword, comparePassword } from '../utils/password';
 import {
   generateAccessToken,
   generateRefreshToken,
+  getRefreshTokenExpiration,
   verifyRefreshToken,
 } from '../utils/jwt';
 import { AuthenticatedRequest } from '../types';
@@ -85,8 +86,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
   const refreshToken = generateRefreshToken(tokenPayload);
 
   // Store refresh token
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7);
+  const expiresAt = getRefreshTokenExpiration(refreshToken);
   await RefreshToken.create({
     userId: newUser._id,
     token: refreshToken,
@@ -144,8 +144,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   const refreshToken = generateRefreshToken(tokenPayload);
 
   // Store refresh token
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7);
+  const expiresAt = getRefreshTokenExpiration(refreshToken);
   await RefreshToken.create({
     userId: user._id,
     token: refreshToken,
@@ -201,8 +200,7 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
     const newAccessToken = generateAccessToken(newPayload);
     const newRefreshToken = generateRefreshToken(newPayload);
 
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    const expiresAt = getRefreshTokenExpiration(newRefreshToken);
     await RefreshToken.create({
       userId: user._id,
       token: newRefreshToken,

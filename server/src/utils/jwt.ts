@@ -25,3 +25,11 @@ export const verifyAccessToken = (token: string): AuthUserPayload => {
 export const verifyRefreshToken = (token: string): AuthUserPayload => {
   return jwt.verify(token, env.JWT_REFRESH_SECRET) as AuthUserPayload;
 };
+
+export const getRefreshTokenExpiration = (token: string): Date => {
+  const decoded = jwt.decode(token);
+  if (!decoded || typeof decoded === 'string' || typeof decoded.exp !== 'number') {
+    throw new Error('Refresh token is missing its expiration time');
+  }
+  return new Date(decoded.exp * 1000);
+};

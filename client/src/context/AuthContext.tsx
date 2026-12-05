@@ -7,7 +7,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   serverWaking: boolean;
-  login: (login: string, password: string) => Promise<void>;
+  login: (login: string, password: string, adminOnly?: boolean) => Promise<void>;
   register: (data: { username: string; email: string; password: string; displayName: string }) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (updatedUser: Partial<User>) => void;
@@ -93,9 +93,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = async (loginId: string, password: string) => {
+  const login = async (loginId: string, password: string, adminOnly = false) => {
     const response = await api.post('/auth/login', { login: loginId, password });
     const { user: loggedInUser, accessToken, refreshToken } = response.data.data;
+
+    if (adminOnly && loggedInUser.role !== 'admin' && loggedInUser.role !== 'moderator') {
+      throw new Error('Admin access is restricted to administrators and moderators.');
+    }
 
     localStorage.setItem('socialsphere_access_token', accessToken);
     localStorage.setItem('socialsphere_refresh_token', refreshToken);

@@ -13,7 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 
-export const LoginPage: React.FC = () => {
+export const LoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false }) => {
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -31,10 +31,10 @@ export const LoginPage: React.FC = () => {
     setError(null);
 
     try {
-      await login(loginId, password);
-      navigate('/');
+      await login(loginId, password, adminOnly);
+      navigate(adminOnly ? '/admin' : '/');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid credentials. Please try again.');
+      setError(err.message || err.response?.data?.message || 'Invalid credentials. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -109,13 +109,13 @@ export const LoginPage: React.FC = () => {
               <Sparkles className="w-5 h-5" />
             </div>
             <h1 className="text-xl font-extrabold text-white">SocialSphere</h1>
-            <p className="text-xs text-slate-400">Sign in to your account</p>
+            <p className="text-xs text-slate-400">{adminOnly ? 'Administrator sign in' : 'Sign in to your account'}</p>
           </div>
 
           <div className="space-y-1 mb-6">
-            <h3 className="text-xl font-bold text-white tracking-tight">Sign In</h3>
+            <h3 className="text-xl font-bold text-white tracking-tight">{adminOnly ? 'Admin Sign In' : 'Sign In'}</h3>
             <p className="text-xs text-slate-400">
-              Enter your credentials to access your dashboard and feed.
+              {adminOnly ? 'Sign in with an administrator or moderator account.' : 'Enter your credentials to access your dashboard and feed.'}
             </p>
           </div>
 
@@ -169,12 +169,12 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Sign Up Link */}
-          <p className="text-center text-xs text-slate-400 pt-6 mt-2">
+          {!adminOnly && <p className="text-center text-xs text-slate-400 pt-6 mt-2">
             Don't have an account?{' '}
             <NavLink to="/register" className="text-brand-400 font-bold hover:underline">
               Create an account
             </NavLink>
-          </p>
+          </p>}
         </div>
       </div>
     </div>

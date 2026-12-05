@@ -68,7 +68,7 @@ const AdminRoute: React.FC<{ children: React.ReactElement }> = ({ children }) =>
   const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) return null;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/admin/login" replace />;
 
   const hasAccess = user?.role === 'admin' || user?.role === 'moderator';
   return hasAccess ? children : <Navigate to="/" replace />;
@@ -80,6 +80,7 @@ export const App: React.FC = () => {
       <Routes>
         {/* Public Auth Routes */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/admin/login" element={<LoginPage adminOnly />} />
         <Route path="/register" element={<RegisterPage />} />
 
         {/* Protected App Routes inside Master Layout */}
