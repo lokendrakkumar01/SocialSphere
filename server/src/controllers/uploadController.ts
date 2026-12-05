@@ -15,10 +15,10 @@ export const uploadFile = async (req: AuthenticatedRequest, res: Response): Prom
       data: result,
     });
   } catch (err: any) {
-    res.status(500).json({
+    res.status(err.message === 'Cloudinary storage is not configured' ? 503 : 502).json({
       success: false,
       message: 'Failed to process file upload',
-      error: err.message,
+      error: process.env.NODE_ENV === 'production' ? undefined : err.message,
     });
   }
 };

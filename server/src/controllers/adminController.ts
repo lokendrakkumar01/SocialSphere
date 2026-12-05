@@ -37,9 +37,9 @@ export const getMetrics = async (_req: AuthenticatedRequest, res: Response): Pro
 };
 
 export const getUsers = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
-  const search = (req.query.search as string || '').trim();
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
+  const search = (req.query.search as string || '').trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const role = req.query.role as string;
   const status = req.query.status as string;
 
@@ -118,8 +118,8 @@ export const updateUserStatus = async (req: AuthenticatedRequest, res: Response)
 };
 
 export const getReports = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
   const status = req.query.status as string || 'pending';
 
   const query: any = {};
@@ -203,8 +203,8 @@ export const createReport = async (req: AuthenticatedRequest, res: Response): Pr
 };
 
 export const getAuditLogs = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
 
   const logs = await AuditLog.find()
     .sort({ createdAt: -1 })

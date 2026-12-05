@@ -13,7 +13,8 @@ export const getUserProfile = async (req: AuthenticatedRequest, res: Response): 
   const { username } = req.params;
   const currentUserId = req.user?.userId;
 
-  const user = await User.findOne({ username: username.toLowerCase() });
+  const user = await User.findOne({ username: username.toLowerCase() })
+    .select('-email -blockedUsers -mutedUsers');
   if (!user) {
     res.status(404).json({ success: false, message: 'User not found' });
     return;
@@ -160,8 +161,8 @@ export const unfollowUser = async (req: AuthenticatedRequest, res: Response): Pr
 
 export const getFollowers = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const { targetId } = req.params;
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
 
   const follows = await Follow.find({ following: targetId, status: 'accepted' })
     .sort({ createdAt: -1 })
@@ -180,8 +181,8 @@ export const getFollowers = async (req: AuthenticatedRequest, res: Response): Pr
 
 export const getFollowing = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const { targetId } = req.params;
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
 
   const follows = await Follow.find({ follower: targetId, status: 'accepted' })
     .sort({ createdAt: -1 })
@@ -201,23 +202,22 @@ export const getFollowing = async (req: AuthenticatedRequest, res: Response): Pr
 export const getUserPosts = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const { targetId } = req.params;
   const currentUserId = req.user?.userId;
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 15;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 15));
 
   const query: any = { author: targetId, isDeleted: false };
 
   // Check privacy
   if (currentUserId !== targetId) {
     const targetUser = await User.findById(targetId);
-    if (targetUser?.isPrivate) {
-      const isFollowing = currentUserId
-        ? await Follow.exists({ follower: currentUserId, following: targetId, status: 'accepted' })
-        : false;
-      if (!isFollowing) {
-        res.status(403).json({ success: false, message: 'This account is private' });
-        return;
-      }
+    const isFollowing = currentUserId
+      ? await Follow.exists({ follower: currentUserId, following: targetId, status: 'accepted' })
+      : false;
+    if (targetUser?.isPrivate && !isFollowing) {
+      res.status(403).json({ success: false, message: 'This account is private' });
+      return;
     }
+    query.visibility = isFollowing ? { $in: ['public', 'followers'] } : 'public';
   }
 
   const posts = await Post.find(query)
@@ -260,8 +260,8 @@ export const getUserPosts = async (req: AuthenticatedRequest, res: Response): Pr
 export const getUserLikedPosts = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const { targetId } = req.params;
   const currentUserId = req.user?.userId;
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 15;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 15));
 
   const likes = await Like.find({ user: targetId, targetType: 'Post' })
     .sort({ createdAt: -1 })
@@ -282,8 +282,8 @@ export const getUserLikedPosts = async (req: AuthenticatedRequest, res: Response
 
 export const getUserSavedPosts = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.user!.userId;
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 15;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 15));
 
   const bookmarks = await Bookmark.find({ user: userId })
     .sort({ createdAt: -1 })

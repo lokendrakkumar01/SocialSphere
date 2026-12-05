@@ -127,11 +127,19 @@ export const getFeed = async (req: AuthenticatedRequest, res: Response): Promise
     author: { $nin: blockedUserIds },
   };
 
+  const ownPost = currentUserId ? [{ author: currentUserId }] : [];
   if (feedType === 'following' && currentUserId) {
-    query.author = { $in: [...followingUserIds, currentUserId] };
+    query.$or = [
+      { author: { $in: followingUserIds }, visibility: 'public' },
+      { author: { $in: followingUserIds }, visibility: 'followers' },
+      ...ownPost,
+    ];
   } else {
-    // For-You feed: public posts or posts from followed creators
-    query.$or = [{ visibility: 'public' }, { author: { $in: [...followingUserIds, currentUserId] } }];
+    query.$or = [
+      { visibility: 'public' },
+      { author: { $in: followingUserIds }, visibility: 'followers' },
+      ...ownPost,
+    ];
   }
 
   const posts = await Post.find(query)
@@ -249,6 +257,19 @@ export const getPostById = async (req: AuthenticatedRequest, res: Response): Pro
   if (!post) {
     res.status(404).json({ success: false, message: 'Post not found' });
     return;
+  }
+
+  const authorId = post.author._id?.toString() || post.author.toString();
+  if (authorId !== currentUserId) {
+    const author = await User.findById(authorId).select('isPrivate blockedUsers');
+    const isFollowing = currentUserId
+      ? await Follow.exists({ follower: currentUserId, following: authorId, status: 'accepted' })
+      : false;
+    const isBlocked = currentUserId && author?.blockedUsers.some((id) => id.toString() === currentUserId);
+    if (isBlocked || post.visibility === 'private' || (post.visibility === 'followers' && !isFollowing) || (author?.isPrivate && !isFollowing)) {
+      res.status(404).json({ success: false, message: 'Post not found' });
+      return;
+    }
   }
 
   let isLiked = false;

@@ -29,6 +29,11 @@ export const errorHandler = (
     return;
   }
 
+  if (err.name === 'CastError') {
+    res.status(400).json({ success: false, message: 'Invalid identifier or parameter' });
+    return;
+  }
+
   // Multer file upload errors
   if (err.name === 'MulterError') {
     res.status(400).json({

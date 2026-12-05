@@ -174,10 +174,10 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
   try {
     const payload = verifyRefreshToken(refreshToken);
 
-    const storedToken = await RefreshToken.findOne({
+    const storedToken = await RefreshToken.findOneAndUpdate({
       token: refreshToken,
       revoked: false,
-    });
+    }, { $set: { revoked: true } }, { new: false });
 
     if (!storedToken) {
       res.status(401).json({ success: false, message: 'Refresh token has been revoked or expired' });
@@ -190,10 +190,7 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Revoke old token and issue new token pair (Token Rotation)
-    storedToken.revoked = true;
-    await storedToken.save();
-
+    // The conditional update above makes refresh rotation single-use under concurrent requests.
     const newPayload = {
       userId: user._id.toString(),
       username: user.username,
@@ -257,14 +254,7 @@ export const checkUsername = async (req: Request, res: Response): Promise<void> 
 };
 
 export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
-  const { email } = req.body;
-  const user = await User.findOne({ email: email?.toLowerCase() });
-  // For security, don't disclose whether email exists
-  res.status(200).json({
-    success: true,
-    message: 'If an account exists with this email, password reset instructions have been sent.',
-    mockResetToken: user ? 'mock-reset-token-' + user._id : undefined,
-  });
+  res.status(501).json({ success: false, message: 'Password recovery is unavailable until email delivery is configured.' });
 };
 
 export const resetPassword = async (req: Request, res: Response): Promise<void> => {
@@ -272,18 +262,6 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
   if (!token || !newPassword || newPassword.length < 6) {
     res.status(400).json({ success: false, message: 'Valid token and password (min 6 chars) are required' });
     return;
-  }
-
-  // Handle mock reset token
-  if (token.startsWith('mock-reset-token-')) {
-    const userId = token.replace('mock-reset-token-', '');
-    const user = await User.findById(userId);
-    if (user) {
-      user.passwordHash = await hashPassword(newPassword);
-      await user.save();
-      res.status(200).json({ success: true, message: 'Password reset successfully. You can now login.' });
-      return;
-    }
   }
 
   res.status(400).json({ success: false, message: 'Invalid or expired password reset token' });

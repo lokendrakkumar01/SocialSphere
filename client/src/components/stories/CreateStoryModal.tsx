@@ -32,9 +32,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onCl
     formData.append('file', file);
 
     try {
-      const res = await api.post('/uploads', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const res = await api.post('/uploads', formData, { timeout: 125000 });
 
       if (res.data.success) {
         setMediaUrl(res.data.data.url);

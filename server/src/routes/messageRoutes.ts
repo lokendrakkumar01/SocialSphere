@@ -9,19 +9,20 @@ import {
   editMessage,
 } from '../controllers/messageController';
 import { authenticateToken } from '../middleware/auth';
+import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/conversations', getConversations);
-router.post('/conversations', getOrCreateConversation);
-router.get('/conversations/:conversationId/messages', getMessages);
-router.post('/conversations/:conversationId/messages', sendMessage);
-router.post('/conversations/:conversationId/read', markConversationAsRead);
+router.get('/conversations', asyncHandler(getConversations));
+router.post('/conversations', asyncHandler(getOrCreateConversation));
+router.get('/conversations/:conversationId/messages', asyncHandler(getMessages));
+router.post('/conversations/:conversationId/messages', asyncHandler(sendMessage));
+router.post('/conversations/:conversationId/read', asyncHandler(markConversationAsRead));
 
 // Message-level actions
-router.delete('/:messageId', deleteMessage);
-router.patch('/:messageId', editMessage);
+router.delete('/:messageId', asyncHandler(deleteMessage));
+router.patch('/:messageId', asyncHandler(editMessage));
 
 export default router;

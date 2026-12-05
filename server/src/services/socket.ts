@@ -2,6 +2,8 @@ import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from '../utils/jwt';
 import { env } from '../config/env';
+import { Conversation } from '../models/Conversation';
+import { User } from '../models/User';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -14,14 +16,14 @@ const onlineUsers = new Map<string, Set<string>>(); // userId -> Set of socketId
 export const initSocket = (httpServer: HttpServer): Server => {
   io = new Server(httpServer, {
     cors: {
-      origin: [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: env.CLIENT_URLS,
       methods: ['GET', 'POST'],
       credentials: true,
     },
   });
 
   // Socket Auth Middleware
-  io.use((socket: AuthenticatedSocket, next) => {
+  io.use(async (socket: AuthenticatedSocket, next) => {
     const token =
       socket.handshake.auth?.token ||
       socket.handshake.headers?.authorization?.replace('Bearer ', '');
@@ -32,8 +34,10 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
     try {
       const payload = verifyAccessToken(token);
+      const user = await User.findById(payload.userId).select('_id username status');
+      if (!user || user.status !== 'active') return next(new Error('Account is inactive'));
       socket.userId = payload.userId;
-      socket.username = payload.username;
+      socket.username = user.username;
       next();
     } catch (err: any) {
       next(new Error('Authentication failed: ' + err.message));
@@ -59,7 +63,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
     // Direct Conversation Room Handlers
     socket.on('join_conversation', (conversationId: string) => {
-      socket.join(`conversation:${conversationId}`);
+      void Conversation.exists({ _id: conversationId, participants: userId }).then((isParticipant) => {
+        if (isParticipant && socket.connected) socket.join(`conversation:${conversationId}`);
+      }).catch(() => undefined);
     });
 
     socket.on('leave_conversation', (conversationId: string) => {
@@ -68,6 +74,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
     // Typing Indicators
     socket.on('typing_start', ({ conversationId }: { conversationId: string }) => {
+      if (!socket.rooms.has(`conversation:${conversationId}`)) return;
       socket.to(`conversation:${conversationId}`).emit('user_typing', {
         conversationId,
         userId,
@@ -77,6 +84,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     });
 
     socket.on('typing_stop', ({ conversationId }: { conversationId: string }) => {
+      if (!socket.rooms.has(`conversation:${conversationId}`)) return;
       socket.to(`conversation:${conversationId}`).emit('user_typing', {
         conversationId,
         userId,
@@ -87,6 +95,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
 
     // Read Receipt real-time broadcast
     socket.on('message_read', ({ conversationId, messageId }: { conversationId: string; messageId: string }) => {
+      if (!socket.rooms.has(`conversation:${conversationId}`)) return;
       socket.to(`conversation:${conversationId}`).emit('message_read_receipt', {
         conversationId,
         messageId,

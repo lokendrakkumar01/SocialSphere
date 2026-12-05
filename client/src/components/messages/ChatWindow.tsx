@@ -35,6 +35,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [isRecipientTyping, setIsRecipientTyping] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
@@ -47,6 +49,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     let isMounted = true;
     const fetchMessages = async () => {
       setIsLoading(true);
+      setLoadError(null);
       try {
         const res = await api.get(`/messages/conversations/${conversationId}/messages`);
         if (isMounted && res.data.success) {
@@ -55,13 +58,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
         }
       } catch (err) {
         console.error('Failed to load messages:', err);
+        if (isMounted) setLoadError('Could not load messages. Check your connection and try again.');
       } finally {
         if (isMounted) setIsLoading(false);
       }
     };
     fetchMessages();
     return () => { isMounted = false; };
-  }, [conversationId]);
+  }, [conversationId, loadAttempt]);
 
   // Real-time socket events
   useEffect(() => {
@@ -159,9 +163,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const uploadRes = await api.post('/uploads', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const uploadRes = await api.post('/uploads', formData, { timeout: 125000 });
       if (uploadRes.data.success) {
         const res = await api.post(`/messages/conversations/${conversationId}/messages`, {
           content: '',
@@ -302,6 +304,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="w-6 h-6 animate-spin text-brand-500" />
+          </div>
+        ) : loadError ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <p className="text-sm text-rose-500">{loadError}</p>
+            <button onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="text-xs font-semibold text-brand-500 hover:underline">Retry</button>
           </div>
         ) : messages.length === 0 ? (
           <div className="text-center py-12 space-y-1">

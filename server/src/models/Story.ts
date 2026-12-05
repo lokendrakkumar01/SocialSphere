@@ -51,5 +51,6 @@ const StorySchema = new Schema<IStory>(
 );
 
 StorySchema.index({ author: 1, expiresAt: 1 });
+StorySchema.index({ expiresAt: 1, createdAt: -1 });
 
 export const Story = mongoose.model<IStory>('Story', StorySchema);

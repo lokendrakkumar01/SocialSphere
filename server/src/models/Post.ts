@@ -71,5 +71,6 @@ PostSchema.index({ createdAt: -1 });
 PostSchema.index({ hashtags: 1 });
 PostSchema.index({ content: 'text' });
 PostSchema.index({ author: 1, createdAt: -1 });
+PostSchema.index({ isDeleted: 1, visibility: 1, createdAt: -1 });
 
 export const Post = mongoose.model<IPost>('Post', PostSchema);

@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { uploadFile } from '../controllers/uploadController';
 import { authenticateToken } from '../middleware/auth';
 import { upload } from '../middleware/upload';
+import { asyncHandler } from '../middleware/asyncHandler';
+import { apiLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
-router.post('/', authenticateToken, upload.single('file'), uploadFile);
+router.post('/', authenticateToken, apiLimiter, upload.single('file'), asyncHandler(uploadFile));
 
 export default router;

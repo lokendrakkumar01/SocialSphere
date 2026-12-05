@@ -174,11 +174,16 @@ Test coverage includes:
 To spin up the entire production stack (MongoDB, Node.js API, Nginx Client):
 
 ```bash
+cp .env.example .env
+# Replace the JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, and ADMIN_REGISTRATION_KEY values
+# with different random secrets before starting the production-mode containers.
 docker-compose up --build
 ```
 
 - Client: `http://localhost:5173`
 - Backend API: `http://localhost:5000`
+
+The client Nginx container proxies API, upload, and Socket.IO traffic to the backend. For Render setup, environment variables, and diagnosis steps, see [docs/production-troubleshooting.md](docs/production-troubleshooting.md).
 
 ---
 

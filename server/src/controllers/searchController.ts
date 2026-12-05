@@ -12,16 +12,21 @@ export const searchGlobal = async (req: AuthenticatedRequest, res: Response): Pr
     res.status(200).json({ success: true, data: { users: [], posts: [], hashtags: [] } });
     return;
   }
+  if (query.length > 64) {
+    res.status(400).json({ success: false, message: 'Search query must be 64 characters or fewer' });
+    return;
+  }
 
   const isHashtagSearch = query.startsWith('#');
   const cleanTerm = query.replace(/^#/, '');
+  const escapedTerm = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // 1. Search Users
   const users = await User.find({
     status: 'active',
     $or: [
-      { username: { $regex: cleanTerm, $options: 'i' } },
-      { displayName: { $regex: cleanTerm, $options: 'i' } },
+      { username: { $regex: `^${escapedTerm}`, $options: 'i' } },
+      { displayName: { $regex: escapedTerm, $options: 'i' } },
     ],
   })
     .limit(10)
@@ -33,7 +38,7 @@ export const searchGlobal = async (req: AuthenticatedRequest, res: Response): Pr
     postQuery.hashtags = cleanTerm.toLowerCase();
   } else {
     postQuery.$or = [
-      { content: { $regex: query, $options: 'i' } },
+      { content: { $regex: escapedTerm, $options: 'i' } },
       { hashtags: cleanTerm.toLowerCase() },
     ];
   }
@@ -45,9 +50,9 @@ export const searchGlobal = async (req: AuthenticatedRequest, res: Response): Pr
 
   // 3. Search Matching Hashtags
   const matchingHashtags = await Post.aggregate([
-    { $match: { isDeleted: false, visibility: 'public' } },
+    { $match: { isDeleted: false, visibility: 'public', createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } },
     { $unwind: '$hashtags' },
-    { $match: { hashtags: { $regex: cleanTerm, $options: 'i' } } },
+    { $match: { hashtags: { $regex: escapedTerm, $options: 'i' } } },
     { $group: { _id: '$hashtags', count: { $sum: 1 } } },
     { $sort: { count: -1 } },
     { $limit: 8 },

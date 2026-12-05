@@ -16,6 +16,7 @@ if (isCloudinaryConfigured) {
     api_key: env.CLOUDINARY_API_KEY,
     api_secret: env.CLOUDINARY_API_SECRET,
     secure: true,
+    timeout: 120000,
   });
   console.log(`[MediaService] Cloudinary configured with cloud: ${env.CLOUDINARY_CLOUD_NAME}`);
 }
@@ -31,6 +32,10 @@ export interface UploadResult {
 
 export const uploadToStorage = async (file: Express.Multer.File): Promise<UploadResult> => {
   const isVideo = file.mimetype.startsWith('video/');
+
+  if (!isCloudinaryConfigured && env.NODE_ENV === 'production') {
+    throw new Error('Cloudinary storage is not configured');
+  }
 
   if (isCloudinaryConfigured) {
     try {
@@ -57,8 +62,13 @@ export const uploadToStorage = async (file: Express.Multer.File): Promise<Upload
         size: file.size,
         mimetype: file.mimetype,
       };
-    } catch (err: any) {
-      console.warn(`[MediaService] Cloudinary upload failed (${err.message}). Falling back to local upload URL.`);
+    } catch (err) {
+      try {
+        if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
+      } catch {
+        // Best effort cleanup of the temporary upload.
+      }
+      throw err;
     }
   }
 

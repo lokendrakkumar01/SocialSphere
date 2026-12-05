@@ -36,9 +36,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
     formData.append('file', file);
 
     try {
-      const res = await api.post('/uploads', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const res = await api.post('/uploads', formData, { timeout: 125000 });
 
       if (res.data.success) {
         setMediaList((prev) => [

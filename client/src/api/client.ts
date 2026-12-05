@@ -4,6 +4,7 @@ const baseURL = import.meta.env.VITE_API_URL || '/api/v1';
 
 export const api = axios.create({
   baseURL,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -68,11 +69,15 @@ api.interceptors.response.use(
       const refreshToken = localStorage.getItem('socialsphere_refresh_token');
       if (!refreshToken) {
         isRefreshing = false;
+        localStorage.removeItem('socialsphere_access_token');
+        localStorage.removeItem('socialsphere_user');
+        window.dispatchEvent(new Event('auth:logout'));
+        processQueue(error, null);
         return Promise.reject(error);
       }
 
       try {
-        const { data } = await axios.post(`${baseURL}/auth/refresh`, { refreshToken });
+        const { data } = await axios.post(`${baseURL}/auth/refresh`, { refreshToken }, { timeout: 15000 });
         const newAccessToken = data.data.accessToken;
         const newRefreshToken = data.data.refreshToken;
 

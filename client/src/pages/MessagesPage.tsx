@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { Conversation, User } from '../types';
@@ -8,6 +8,7 @@ import { ConversationList } from '../components/messages/ConversationList';
 import { ChatWindow } from '../components/messages/ChatWindow';
 import { Modal } from '../components/common/Modal';
 import { Avatar } from '../components/common/Avatar';
+import { useSocket } from '../context/SocketContext';
 
 export const MessagesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -15,6 +16,8 @@ export const MessagesPage: React.FC = () => {
 
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const queryClient = useQueryClient();
+  const { socket } = useSocket();
 
   const { data: conversations = [], refetch: refetchConversations } = useQuery<Conversation[]>({
     queryKey: ['conversations'],
@@ -22,8 +25,18 @@ export const MessagesPage: React.FC = () => {
       const res = await api.get('/messages/conversations');
       return res.data.data;
     },
-    refetchInterval: 10000, // poll fallback in addition to socket events
   });
+
+  useEffect(() => {
+    if (!socket) return;
+    const refreshConversations = () => queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    socket.on('new_message', refreshConversations);
+    socket.on('new_message_notification', refreshConversations);
+    return () => {
+      socket.off('new_message', refreshConversations);
+      socket.off('new_message_notification', refreshConversations);
+    };
+  }, [socket, queryClient]);
 
   const { data: searchedUsers = [] } = useQuery<User[]>({
     queryKey: ['search-users-dm', userSearchTerm],

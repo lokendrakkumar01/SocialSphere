@@ -8,12 +8,13 @@ import {
 } from '../controllers/commentController';
 import { authenticateToken, optionalAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
+import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
 
-router.get('/post/:postId', optionalAuth, getCommentsForPost);
-router.post('/post/:postId', authenticateToken, validateBody(createCommentSchema), createComment);
-router.delete('/:commentId', authenticateToken, deleteComment);
-router.post('/:commentId/like', authenticateToken, toggleLikeComment);
+router.get('/post/:postId', optionalAuth, asyncHandler(getCommentsForPost));
+router.post('/post/:postId', authenticateToken, validateBody(createCommentSchema), asyncHandler(createComment));
+router.delete('/:commentId', authenticateToken, asyncHandler(deleteComment));
+router.post('/:commentId/like', authenticateToken, asyncHandler(toggleLikeComment));
 
 export default router;

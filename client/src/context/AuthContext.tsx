@@ -48,8 +48,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const controller = new AbortController();
 
-    // 12-second timeout — covers Render cold start (usually ~8s)
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    // Allow Render cold starts while still bounding the initial auth check.
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
 
     api
       .get('/auth/me', { signal: controller.signal })
@@ -60,13 +60,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('socialsphere_user', JSON.stringify(response.data.data));
         }
       })
-      .catch(() => {
+      .catch((error) => {
         clearTimeout(timeoutId);
-        // On timeout/network error: if we had a cached user keep them logged in,
-        // otherwise clear tokens so login page shows
+        // A cold start or network timeout is not proof that the saved token is invalid.
         if (!cancelled) {
           const cached = getCachedUser();
-          if (!cached) {
+          if (!cached && (error as any)?.response?.status === 401) {
             setUser(null);
             localStorage.removeItem('socialsphere_access_token');
             localStorage.removeItem('socialsphere_refresh_token');

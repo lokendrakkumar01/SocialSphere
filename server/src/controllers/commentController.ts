@@ -57,6 +57,7 @@ export const getCommentsForPost = async (req: AuthenticatedRequest, res: Respons
 
   const comments = await Comment.find({ post: postId })
     .sort({ createdAt: 1 })
+    .limit(100)
     .populate('author', 'username displayName avatar isVerified');
 
   // Check liked comments

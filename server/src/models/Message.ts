@@ -54,5 +54,6 @@ const MessageSchema = new Schema<IMessage>(
 );
 
 MessageSchema.index({ conversation: 1, createdAt: -1 });
+MessageSchema.index({ conversation: 1, sender: 1, readBy: 1 });
 
 export const Message = mongoose.model<IMessage>('Message', MessageSchema);

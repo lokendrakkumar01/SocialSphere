@@ -11,21 +11,22 @@ export const getConversations = async (req: AuthenticatedRequest, res: Response)
 
   const conversations = await Conversation.find({ participants: userId })
     .sort({ updatedAt: -1 })
+    .limit(100)
     .populate('participants', 'username displayName avatar isVerified status')
     .populate({
       path: 'lastMessage',
       populate: { path: 'sender', select: 'username displayName' },
     });
 
-  // Calculate unread counts for each conversation
-  const results = await Promise.all(
-    conversations.map(async (conv) => {
-      const unreadCount = await Message.countDocuments({
-        conversation: conv._id,
-        sender: { $ne: userId },
-        readBy: { $ne: userId },
-      });
+  // Fetch unread totals in one indexed aggregation instead of one query per conversation.
+  const unreadRows = await Message.aggregate([
+    { $match: { conversation: { $in: conversations.map((conv) => conv._id) }, sender: { $ne: new mongoose.Types.ObjectId(userId) }, readBy: { $ne: new mongoose.Types.ObjectId(userId) } } },
+    { $group: { _id: '$conversation', count: { $sum: 1 } } },
+  ]);
+  const unreadCounts = new Map(unreadRows.map((row) => [row._id.toString(), row.count]));
 
+  const results = conversations.map((conv) => {
+      const unreadCount = unreadCounts.get(conv._id.toString()) || 0;
       // Filter out self from otherParticipant
       const otherParticipant = conv.participants.find(
         (p: any) => p._id.toString() !== userId
@@ -39,8 +40,7 @@ export const getConversations = async (req: AuthenticatedRequest, res: Response)
         otherParticipant,
         isOnline: otherUserId ? isUserOnline(otherUserId) : false,
       };
-    })
-  );
+    });
 
   res.status(200).json({
     success: true,
@@ -88,7 +88,7 @@ export const getMessages = async (req: AuthenticatedRequest, res: Response): Pro
   const userId = req.user!.userId;
   const { conversationId } = req.params;
   const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 30;
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 30));
 
   // Verify participation
   const conversation = await Conversation.findOne({
@@ -181,6 +181,12 @@ export const sendMessage = async (req: AuthenticatedRequest, res: Response): Pro
 export const markConversationAsRead = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.user!.userId;
   const { conversationId } = req.params;
+
+  const conversation = await Conversation.exists({ _id: conversationId, participants: userId });
+  if (!conversation) {
+    res.status(404).json({ success: false, message: 'Conversation not found' });
+    return;
+  }
 
   await Message.updateMany(
     {
