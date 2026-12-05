@@ -9,5 +9,6 @@ export default defineConfig({
     hookTimeout: 120000,
     testTimeout: 60000,
     fileParallelism: false, // run test files sequentially so in-memory mongo doesn't contend
+    setupFiles: ['./src/tests/setup.ts'],
   },
 });

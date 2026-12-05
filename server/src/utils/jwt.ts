@@ -1,4 +1,5 @@
 import jwt, { SignOptions } from 'jsonwebtoken';
+import { randomUUID } from 'crypto';
 import { env } from '../config/env';
 import { AuthUserPayload } from '../types';
 
@@ -12,6 +13,7 @@ export const generateAccessToken = (payload: AuthUserPayload): string => {
 export const generateRefreshToken = (payload: AuthUserPayload): string => {
   const options: SignOptions = {
     expiresIn: env.JWT_REFRESH_EXPIRES_IN as any,
+    jwtid: randomUUID(),
   };
   return jwt.sign(payload, env.JWT_REFRESH_SECRET, options);
 };
