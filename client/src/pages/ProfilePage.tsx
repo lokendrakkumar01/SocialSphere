@@ -15,20 +15,25 @@ export const ProfilePage: React.FC = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'posts' | 'media' | 'likes' | 'saved'>('posts');
 
-  const resolvedUsername = username === 'me' ? currentUser?.username : username;
+  const isOwnProfileRoute = !!currentUser && (!username || username === 'me' || username.toLowerCase() === currentUser.username.toLowerCase());
+  const resolvedUsername = isOwnProfileRoute ? currentUser.username : username;
 
   // 1. Fetch User Profile
   const {
     data: profileUser,
     isLoading: isProfileLoading,
-    isError: isProfileError,
   } = useQuery<User>({
     queryKey: ['profile', resolvedUsername],
     queryFn: async () => {
+      // The authenticated user's profile is already returned by login /auth/me.
+      // Avoid a second username lookup that can fail during a cold DB deploy.
+      if (isOwnProfileRoute && currentUser) return currentUser;
       const res = await api.get(`/users/profile/${resolvedUsername}`);
       return res.data.data;
     },
     enabled: !!resolvedUsername,
+    initialData: isOwnProfileRoute ? currentUser : undefined,
+    staleTime: isOwnProfileRoute ? 60_000 : 15_000,
   });
 
   const isSelf = currentUser?._id === profileUser?._id;
@@ -57,7 +62,7 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
-  if (isProfileError || !profileUser) {
+  if (!profileUser) {
     return (
       <div className="p-12 text-center bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
         <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />

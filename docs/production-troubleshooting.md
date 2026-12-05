@@ -14,6 +14,7 @@
 - The API accepts explicit configured origins and validates required production JWT/admin secrets at startup.
 - JSON requests have a 30-second timeout; media requests have a 125-second client timeout to allow Cloudinary to finish or fail clearly.
 - Cloudinary errors are surfaced, temporary files are cleaned up, and production does not fall back to instance-local storage.
+- New media uploads use a short-lived signed Cloudinary request: the browser uploads directly to Cloudinary, while the API only signs the request and never handles the large file body. This reduces Render bandwidth and request time. The API secret remains server-side.
 - MongoDB indexes cover common feed, message, notification, story, report and conversation lookups. Conversation unread totals use one aggregation instead of one count query per conversation.
 - Search expressions are escaped and capped, list endpoints cap page size, and private posts are checked on direct lookup.
 - Conversation socket rooms and read receipts require participant membership. Notifications refresh from Socket.IO, and the messages page uses socket events instead of a 10-second polling loop.
@@ -35,6 +36,10 @@ CLOUDINARY_API_SECRET=<API secret>
 ```
 
 For the frontend build environment, set `VITE_API_URL=https://<api-domain>/api/v1` and `VITE_WS_URL=https://<api-domain>`. Rebuild after changing either value. For multiple frontend domains, list each exact origin in `CLIENT_URLS`.
+
+## Service split
+
+Run the React client as a Render Static Site and the Node API as a separate Render Web Service. MongoDB Atlas and Cloudinary are external managed services. Direct browser-to-Cloudinary uploads keep media traffic away from the API service; splitting the current API into more Render services would add network hops and operational overhead without evidence that a particular API domain needs independent scaling. Use Render CPU/memory and request metrics to decide whether later to split a measured hotspot such as background video processing.
 
 ## Performance follow-up
 

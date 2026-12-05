@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image, Video, Globe, Users, Lock, X, Loader2 } from 'lucide-react';
+import { uploadMedia } from '../../api/upload';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
@@ -22,6 +23,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
   const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,27 +32,17 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
     if (!file) return;
 
     setIsUploading(true);
+    setUploadProgress(0);
     setError(null);
 
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
-      const res = await api.post('/uploads', formData, { timeout: 125000 });
-
-      if (res.data.success) {
-        setMediaList((prev) => [
-          ...prev,
-          {
-            url: res.data.data.url,
-            type: res.data.data.type,
-          },
-        ]);
-      }
+      const media = await uploadMedia(file, setUploadProgress);
+      setMediaList((prev) => [...prev, media]);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to upload media');
+      setError(err.response?.data?.message || err.message || 'Failed to upload media');
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -169,7 +161,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
               className="p-2 rounded-xl text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition-colors flex items-center gap-1.5 text-xs font-semibold"
             >
               {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Image className="w-5 h-5" />}
-              <span>Photo / Video</span>
+              <span>{isUploading ? `Uploading ${uploadProgress}%` : 'Photo / Video'}</span>
             </button>
           </div>
 

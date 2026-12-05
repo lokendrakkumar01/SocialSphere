@@ -5,6 +5,7 @@ import {
   Trash2, Pencil, X, Check, MoreVertical, Download,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { uploadMedia } from '../../api/upload';
 import { Message, User } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
@@ -38,6 +39,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSending, setIsSending] = useState(false);
+  const [isMediaUploading, setIsMediaUploading] = useState(false);
+  const [mediaProgress, setMediaProgress] = useState(0);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [isRecipientTyping, setIsRecipientTyping] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -160,14 +164,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
   const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const formData = new FormData();
-    formData.append('file', file);
+    setIsMediaUploading(true);
+    setMediaProgress(0);
+    setMediaError(null);
     try {
-      const uploadRes = await api.post('/uploads', formData, { timeout: 125000 });
-      if (uploadRes.data.success) {
+      const uploadedMedia = await uploadMedia(file, setMediaProgress);
+      if (uploadedMedia) {
         const res = await api.post(`/messages/conversations/${conversationId}/messages`, {
           content: '',
-          media: { url: uploadRes.data.data.url, type: 'image' },
+          media: { url: uploadedMedia.url, type: 'image' },
         });
         if (res.data.success) {
           setMessages((prev) => {
@@ -178,7 +183,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
       }
     } catch (err) {
       console.error('Failed to upload image:', err);
+      setMediaError(err instanceof Error ? err.message : 'Media upload failed. Please try again.');
     } finally {
+      setIsMediaUploading(false);
+      setMediaProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -464,16 +472,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
       {/* Input Bar */}
       <form
         onSubmit={handleSendMessage}
-        className="p-3 bg-white dark:bg-[#0b0f19] border-t border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2"
+        className="relative p-3 bg-white dark:bg-[#0b0f19] border-t border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2"
       >
+        {mediaError && <p role="alert" className="absolute -mt-14 left-4 text-xs text-rose-500">{mediaError}</p>}
         <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaUpload} />
 
         <button
           type="button"
+          disabled={isMediaUploading}
           onClick={() => fileInputRef.current?.click()}
-          className="p-2 text-slate-400 hover:text-brand-500 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          aria-label={isMediaUploading ? `Uploading attachment ${mediaProgress}%` : 'Add photo or video'}
+          className="p-2 text-slate-400 hover:text-brand-500 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
         >
-          <Image className="w-5 h-5" />
+          {isMediaUploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Image className="w-5 h-5" />}
         </button>
 
         <input

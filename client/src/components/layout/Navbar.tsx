@@ -29,6 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="flex items-center gap-2">
         <NavLink
           to="/messages"
+          aria-label="Messages"
           className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <MessageSquare className="w-5 h-5" />
@@ -39,6 +40,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <NavLink
           to="/notifications"
+          aria-label="Notifications"
           className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <Bell className="w-5 h-5" />

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { api } from '../../api/client';
+import { uploadMedia } from '../../api/upload';
 import { useAuth } from '../../context/AuthContext';
 import { User } from '../../types';
 import { Modal } from '../common/Modal';
@@ -13,11 +14,9 @@ interface EditProfileModalProps {
   onSaved: (updatedUser: User) => void;
 }
 
-const uploadImage = async (file: File): Promise<string> => {
-  const formData = new FormData();
-  formData.append('file', file);
-  const res = await api.post('/uploads', formData, { timeout: 125000 });
-  return res.data.data.url;
+const uploadImage = async (file: File, onProgress: (percent: number) => void): Promise<string> => {
+  const media = await uploadMedia(file, onProgress);
+  return media.url;
 };
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({
@@ -36,6 +35,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState(0);
+  const [coverProgress, setCoverProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -45,14 +46,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setAvatarUploading(true);
+    setPhotoProgress(0);
     setError(null);
     try {
-      const url = await uploadImage(file);
+      const url = await uploadImage(file, setPhotoProgress);
       setAvatar(url);
-    } catch {
-      setError('Failed to upload profile photo. Try again.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload profile photo. Try again.');
     } finally {
       setAvatarUploading(false);
+      setPhotoProgress(0);
     }
   };
 
@@ -60,14 +63,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setCoverUploading(true);
+    setCoverProgress(0);
     setError(null);
     try {
-      const url = await uploadImage(file);
+      const url = await uploadImage(file, setCoverProgress);
       setCoverPhoto(url);
-    } catch {
-      setError('Failed to upload cover photo. Try again.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload cover photo. Try again.');
     } finally {
       setCoverUploading(false);
+      setCoverProgress(0);
     }
   };
 
@@ -116,7 +121,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             )}
             <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
               {coverUploading ? (
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span className="text-white text-xs font-bold">{coverProgress}%</span>
               ) : (
                 <div className="flex flex-col items-center gap-1 text-white">
                   <Upload className="w-5 h-5" />
@@ -156,7 +161,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               )}
               <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">
                 {avatarUploading ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span className="text-white text-xs font-bold">{photoProgress}%</span>
                 ) : (
                   <Camera className="w-5 h-5 text-white" />
                 )}
