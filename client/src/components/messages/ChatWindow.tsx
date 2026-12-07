@@ -47,17 +47,40 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [callToast, setCallToast] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const skipCacheWrite = useRef(false);
 
   // Load message history
   useEffect(() => {
     let isMounted = true;
-    const fetchMessages = async () => {
+    const cacheKey = `socialsphere_messages_${user?._id}_${conversationId}`;
+    skipCacheWrite.current = true;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setMessages(parsed);
+          setIsLoading(false);
+        }
+      } else {
+        setMessages([]);
+        setIsLoading(true);
+      }
+    } catch {
+      setMessages([]);
       setIsLoading(true);
+    }
+    const fetchMessages = async () => {
       setLoadError(null);
       try {
         const res = await api.get(`/messages/conversations/${conversationId}/messages`);
         if (isMounted && res.data.success) {
-          setMessages(res.data.data);
+          setMessages((current) => {
+            const merged = new Map<string, Message>();
+            [...res.data.data, ...current].forEach((message: Message) => merged.set(message._id, message));
+            return [...merged.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          });
           api.post(`/messages/conversations/${conversationId}/read`).catch(() => {});
         }
       } catch (err) {
@@ -69,17 +92,35 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     };
     fetchMessages();
     return () => { isMounted = false; };
-  }, [conversationId, loadAttempt]);
+  }, [conversationId, loadAttempt, user?._id]);
+
+  useEffect(() => {
+    if (!user?._id) return;
+    if (skipCacheWrite.current) {
+      skipCacheWrite.current = false;
+      return;
+    }
+    try {
+      sessionStorage.setItem(`socialsphere_messages_${user._id}_${conversationId}`, JSON.stringify(messages.slice(-100)));
+    } catch {
+      // Browser storage may be unavailable or full; the live chat remains usable.
+    }
+  }, [messages, conversationId, user?._id]);
 
   // Real-time socket events
   useEffect(() => {
     if (!socket) return;
-    socket.emit('join_conversation', conversationId);
+    const joinConversation = () => socket.emit('join_conversation', conversationId);
+    joinConversation();
 
     const handleNewMessage = (newMsg: Message) => {
       if (newMsg.conversation === conversationId) {
         setMessages((prev) => {
           if (prev.some((m) => m._id === newMsg._id)) return prev;
+          const pendingIndex = newMsg.sender._id === user?._id
+            ? prev.findIndex((m) => m._id.startsWith('pending-') && m.content === newMsg.content)
+            : -1;
+          if (pendingIndex >= 0) return prev.map((m, index) => index === pendingIndex ? newMsg : m);
           return [...prev, newMsg];
         });
         api.post(`/messages/conversations/${conversationId}/read`).catch(() => {});
@@ -105,6 +146,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     };
 
     socket.on('new_message', handleNewMessage);
+    window.addEventListener('socket:connected', joinConversation);
     socket.on('user_typing', handleTyping);
     socket.on('message_deleted', handleMsgDeleted);
     socket.on('message_deleted_for_me', handleMsgDeletedForMe);
@@ -113,12 +155,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     return () => {
       socket.emit('leave_conversation', conversationId);
       socket.off('new_message', handleNewMessage);
+      window.removeEventListener('socket:connected', joinConversation);
       socket.off('user_typing', handleTyping);
       socket.off('message_deleted', handleMsgDeleted);
       socket.off('message_deleted_for_me', handleMsgDeletedForMe);
       socket.off('message_edited', handleMsgEdited);
     };
-  }, [socket, conversationId, recipient._id]);
+  }, [socket, conversationId, recipient._id, user?._id]);
 
   // Auto-scroll
   useEffect(() => {
@@ -149,18 +192,35 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     if (!inputText.trim()) return;
     const content = inputText.trim();
     setInputText('');
+    setSendError(null);
     sendTyping(conversationId, false);
     setIsSending(true);
+    const temporaryId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const optimisticMessage = user ? {
+      _id: temporaryId,
+      conversation: conversationId,
+      sender: user,
+      content,
+      readBy: [user._id],
+      createdAt: new Date().toISOString(),
+    } as Message : null;
+    if (optimisticMessage) setMessages((prev) => [...prev, optimisticMessage]);
     try {
       const res = await api.post(`/messages/conversations/${conversationId}/messages`, { content });
       if (res.data.success) {
         setMessages((prev) => {
-          if (prev.some((m) => m._id === res.data.data._id)) return prev;
-          return [...prev, res.data.data];
+          const withoutOptimistic = prev.filter((m) => m._id !== temporaryId);
+          if (withoutOptimistic.some((m) => m._id === res.data.data._id)) return withoutOptimistic;
+          return [...withoutOptimistic, res.data.data];
         });
+      } else {
+        throw new Error('Message was not accepted by the server');
       }
     } catch (err) {
       console.error('Failed to send message:', err);
+      setMessages((prev) => prev.filter((message) => message._id !== temporaryId));
+      setInputText(content);
+      setSendError('Message could not be sent. Your text is ready to retry.');
     } finally {
       setIsSending(false);
     }
@@ -318,10 +378,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
           <div className="flex items-center justify-center h-full">
             <Loader2 className="w-6 h-6 animate-spin text-brand-500" />
           </div>
-        ) : loadError ? (
+        ) : loadError && messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <p className="text-sm text-rose-500">{loadError}</p>
-            <button onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="text-xs font-semibold text-brand-500 hover:underline">Retry</button>
+            <button onClick={() => { setIsLoading(true); setLoadAttempt((attempt) => attempt + 1); }} className="text-xs font-semibold text-brand-500 hover:underline">Retry</button>
           </div>
         ) : messages.length === 0 ? (
           <div className="text-center py-12 space-y-1">
@@ -331,7 +391,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
             <p className="text-[11px] text-slate-400">Messages are sent in real-time.</p>
           </div>
         ) : (
-          messages.map((msg) => {
+          <>
+          {loadError && <p role="status" className="text-center text-xs text-amber-600">Could not refresh messages. Showing saved chat; retry when online.</p>}
+          {messages.map((msg) => {
             const isMe = msg.sender._id === user?._id;
             const isEditing = editingMsgId === msg._id;
 
@@ -402,7 +464,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
 
         {/* Typing indicator */}
@@ -479,7 +542,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
         onSubmit={handleSendMessage}
         className="relative p-3 bg-white dark:bg-[#0b0f19] border-t border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2"
       >
-        {mediaError && <p role="alert" className="absolute -mt-14 left-4 text-xs text-rose-500">{mediaError}</p>}
+        {(mediaError || sendError) && <p role="alert" className="absolute -mt-14 left-4 text-xs text-rose-500">{mediaError || sendError}</p>}
         <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaUpload} />
 
         <button

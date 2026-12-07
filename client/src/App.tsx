@@ -1,30 +1,25 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { Layout } from './components/layout/Layout';
-import { HomePage } from './pages/HomePage';
-import { ExplorePage } from './pages/ExplorePage';
-import { ReelsPage } from './pages/ReelsPage';
-import { MessagesPage } from './pages/MessagesPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AdminPage } from './pages/AdminPage';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
 import { BrandMark } from './components/common/BrandMark';
+
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const ExplorePage = lazy(() => import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage })));
+const ReelsPage = lazy(() => import('./pages/ReelsPage').then((m) => ({ default: m.ReelsPage })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 
 /** Shown only when there is NO cached user and the backend is cold-starting */
 const WakingScreen: React.FC<{ waking: boolean }> = ({ waking }) => (
   <div className="min-h-screen bg-[#0b0f19] flex flex-col items-center justify-center text-white gap-6">
     {/* Logo */}
-    <div className="flex items-center gap-3">
-      <BrandMark className="w-12 h-12" />
-      <div>
-        <h1 className="text-2xl font-black tracking-tight">SocialSphere</h1>
-        <p className="text-xs text-slate-400">PLATFORM V1.0</p>
-      </div>
-    </div>
+    <BrandMark className="scale-110" light />
 
     {/* Status */}
     <div className="flex flex-col items-center gap-3">
@@ -74,6 +69,7 @@ const AdminRoute: React.FC<{ children: React.ReactElement }> = ({ children }) =>
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
+      <Suspense fallback={<WakingScreen waking={false} />}>
       <Routes>
         {/* Public Auth Routes */}
         <Route path="/login" element={<LoginPage />} />
@@ -109,6 +105,7 @@ export const App: React.FC = () => {
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

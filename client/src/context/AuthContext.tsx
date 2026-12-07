@@ -136,6 +136,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem('socialsphere_access_token');
       localStorage.removeItem('socialsphere_refresh_token');
       localStorage.removeItem('socialsphere_user');
+      try {
+        for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+          const key = sessionStorage.key(index);
+          if (key?.startsWith('socialsphere_messages_') || key?.startsWith('socialsphere_conversations_')) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Session cache is optional and limited to this tab.
+      }
       setUser(null);
     }
   };

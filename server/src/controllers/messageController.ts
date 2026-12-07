@@ -101,22 +101,22 @@ export const getMessages = async (req: AuthenticatedRequest, res: Response): Pro
     return;
   }
 
-  const messages = await Message.find({ conversation: conversationId, deletedFor: { $ne: userId } })
+  const rows = await Message.find({ conversation: conversationId, deletedFor: { $ne: userId } })
     .sort({ createdAt: -1 })
     .skip((page - 1) * limit)
-    .limit(limit)
-    .populate('sender', 'username displayName avatar');
-
-  const total = await Message.countDocuments({ conversation: conversationId, deletedFor: { $ne: userId } });
+    .limit(limit + 1)
+    .populate('sender', 'username displayName avatar')
+    .lean();
+  const hasMore = rows.length > limit;
+  const messages = rows.slice(0, limit).reverse();
 
   res.status(200).json({
     success: true,
-    data: messages.reverse(), // reverse to chronological order
+    data: messages,
     pagination: {
       page,
       limit,
-      total,
-      totalPages: Math.ceil(total / limit),
+      hasMore,
     },
   });
 };

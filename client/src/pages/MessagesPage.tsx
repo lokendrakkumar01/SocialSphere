@@ -9,6 +9,7 @@ import { ChatWindow } from '../components/messages/ChatWindow';
 import { Modal } from '../components/common/Modal';
 import { Avatar } from '../components/common/Avatar';
 import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 
 export const MessagesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -18,14 +19,42 @@ export const MessagesPage: React.FC = () => {
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const queryClient = useQueryClient();
   const { socket } = useSocket();
+  const { user } = useAuth();
 
-  const { data: conversations = [], refetch: refetchConversations } = useQuery<Conversation[]>({
+  const { data: conversations = [], dataUpdatedAt, refetch: refetchConversations } = useQuery<Conversation[]>({
     queryKey: ['conversations'],
     queryFn: async () => {
       const res = await api.get('/messages/conversations');
       return res.data.data;
     },
+    initialData: () => {
+      if (!user?._id) return undefined;
+      try {
+        const cached = sessionStorage.getItem(`socialsphere_conversations_${user._id}`);
+        return cached ? JSON.parse(cached).data as Conversation[] : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: () => {
+      if (!user?._id) return undefined;
+      try {
+        const cached = sessionStorage.getItem(`socialsphere_conversations_${user._id}`);
+        return cached ? JSON.parse(cached).updatedAt as number : undefined;
+      } catch {
+        return undefined;
+      }
+    },
   });
+
+  useEffect(() => {
+    if (!user?._id) return;
+    try {
+      sessionStorage.setItem(`socialsphere_conversations_${user._id}`, JSON.stringify({ data: conversations, updatedAt: dataUpdatedAt }));
+    } catch {
+      // Keep messaging functional when session storage is unavailable.
+    }
+  }, [conversations, dataUpdatedAt, user?._id]);
 
   useEffect(() => {
     if (!socket) return;

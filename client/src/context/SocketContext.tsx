@@ -36,6 +36,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     newSocket.on('connect', () => {
       console.log('[Socket] Connected to real-time server');
+      // Socket.IO rooms are cleared on disconnect; notify the UI to rejoin active chats.
+      window.dispatchEvent(new Event('socket:connected'));
     });
 
     newSocket.on('user_presence', ({ userId, status }: { userId: string; status: 'online' | 'offline' }) => {
