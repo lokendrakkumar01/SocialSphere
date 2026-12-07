@@ -57,8 +57,19 @@ export const getOrCreateConversation = async (req: AuthenticatedRequest, res: Re
     return;
   }
 
+  if (!mongoose.Types.ObjectId.isValid(participantId)) {
+    res.status(400).json({ success: false, message: 'Invalid participantId' });
+    return;
+  }
+
   if (currentUserId === participantId) {
     res.status(400).json({ success: false, message: 'Cannot start conversation with yourself' });
+    return;
+  }
+
+  const activeParticipant = await User.findOne({ _id: participantId, status: 'active' }).select('_id');
+  if (!activeParticipant) {
+    res.status(404).json({ success: false, message: 'User not found' });
     return;
   }
 
@@ -82,6 +93,43 @@ export const getOrCreateConversation = async (req: AuthenticatedRequest, res: Re
     success: true,
     data: conversation,
   });
+};
+
+export const createGroupConversation = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const creatorId = req.user!.userId;
+  const groupName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const requestedIds = Array.isArray(req.body?.participantIds) ? req.body.participantIds : [];
+  const participantIds = [...new Set(requestedIds.map(String).filter((id: string) => mongoose.Types.ObjectId.isValid(id)))];
+
+  if (!groupName || groupName.length > 64) {
+    res.status(400).json({ success: false, message: 'Group name must be 1 to 64 characters' });
+    return;
+  }
+  if (participantIds.length !== requestedIds.length || participantIds.includes(creatorId)) {
+    res.status(400).json({ success: false, message: 'Choose valid, unique group members' });
+    return;
+  }
+  if (participantIds.length < 2 || participantIds.length > 49) {
+    res.status(400).json({ success: false, message: 'A group must have 2 to 49 invited members' });
+    return;
+  }
+
+  const members = await User.find({ _id: { $in: participantIds }, status: 'active' }).select('_id');
+  if (members.length !== participantIds.length) {
+    res.status(400).json({ success: false, message: 'One or more selected members are unavailable' });
+    return;
+  }
+
+  const conversation = await Conversation.create({
+    participants: [creatorId, ...members.map((member) => member._id)],
+    isGroup: true,
+    groupName,
+    createdBy: creatorId,
+  });
+  const populated = await Conversation.findById(conversation._id)
+    .populate('participants', 'username displayName avatar isVerified status')
+    .lean();
+  res.status(201).json({ success: true, data: populated });
 };
 
 export const getMessages = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -149,23 +197,17 @@ export const sendMessage = async (req: AuthenticatedRequest, res: Response): Pro
     readBy: [senderId],
   });
 
-  conversation.lastMessage = message._id as any;
-  conversation.updatedAt = new Date();
-  await conversation.save();
-
-  const populatedMessage = await Message.findById(message._id).populate(
-    'sender',
-    'username displayName avatar'
-  );
+  const [, populatedMessage] = await Promise.all([
+    Conversation.updateOne({ _id: conversationId }, { $set: { lastMessage: message._id, updatedAt: new Date() } }),
+    Message.findById(message._id).populate('sender', 'username displayName avatar'),
+  ]);
 
   // Broadcast to room
   emitToConversation(conversationId, 'new_message', populatedMessage);
 
   // Also emit to the recipient's personal socket room for unread badges
-  const recipientId = conversation.participants.find(
-    (id) => id.toString() !== senderId
-  );
-  if (recipientId) {
+  const recipientIds = conversation.participants.filter((id) => id.toString() !== senderId);
+  for (const recipientId of recipientIds) {
     emitToUser(recipientId.toString(), 'new_message_notification', {
       conversationId,
       message: populatedMessage,

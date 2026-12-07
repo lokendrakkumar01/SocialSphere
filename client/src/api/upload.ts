@@ -108,7 +108,11 @@ async function uploadSignedFile(
 }
 
 /** Sign once, then upload a bounded number of files directly to Cloudinary in parallel. */
-export async function uploadMediaBatch(files: File[], onProgress?: UploadProgress): Promise<BatchUploadResult> {
+export async function uploadMediaBatch(
+  files: File[],
+  onProgress?: UploadProgress,
+  onFileUploaded?: (media: UploadedMedia, index: number) => void,
+): Promise<BatchUploadResult> {
   if (!files.length) return { uploaded: [], failed: [] };
   const results: Array<UploadedMedia | undefined> = new Array(files.length);
   const failures: string[] = [];
@@ -157,6 +161,7 @@ export async function uploadMediaBatch(files: File[], onProgress?: UploadProgres
           reportProgress();
         });
         loadedByIndex.set(item.index, item.file.size);
+        onFileUploaded?.(results[item.index]!, item.index);
       } catch (error) {
         failures.push(`${item.file.name}: ${error instanceof Error ? error.message : 'Upload failed'}`);
       } finally {

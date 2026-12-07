@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Plus } from 'lucide-react';
+import { Search, Plus, Users } from 'lucide-react';
 import { Conversation } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { useSocket } from '../../context/SocketContext';
@@ -21,7 +21,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   const { isOnline } = useSocket();
 
   const filteredConversations = conversations.filter((c) => {
-    const name = c.otherParticipant?.displayName || '';
+    const name = c.isGroup ? c.groupName || 'Group chat' : c.otherParticipant?.displayName || '';
     const username = c.otherParticipant?.username || '';
     return (
       name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -64,32 +64,40 @@ export const ConversationList: React.FC<ConversationListProps> = ({
         ) : (
           filteredConversations.map((conv) => {
             const participant = conv.otherParticipant;
-            if (!participant) return null;
+            if (!participant && !conv.isGroup) return null;
 
             const isActive = conv._id === activeConversationId;
-            const online = isOnline(participant._id);
+            const online = participant ? isOnline(participant._id) : false;
 
             return (
-              <div
+              <button
                 key={conv._id}
+                type="button"
                 onClick={() => onSelectConversation(conv._id)}
-                className={`flex items-center gap-3 p-3.5 cursor-pointer transition-colors ${
+                className={`w-full flex items-center gap-3 p-3.5 text-left cursor-pointer transition-colors ${
                   isActive
                     ? 'bg-brand-50 dark:bg-brand-950/40'
                     : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                 }`}
               >
-                <Avatar
-                  src={participant.avatar}
-                  alt={participant.displayName}
-                  size="md"
-                  isOnline={online}
-                  isVerified={participant.isVerified}
-                />
+                {conv.isGroup ? (
+                  <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-950/70 dark:text-brand-300">
+                    <Users className="h-5 w-5" />
+                    <span className="absolute -bottom-1 -right-1 rounded-full bg-slate-200 px-1 text-[9px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{conv.participants.length}</span>
+                  </div>
+                ) : (
+                  <Avatar
+                    src={participant!.avatar}
+                    alt={participant!.displayName}
+                    size="md"
+                    isOnline={online}
+                    isVerified={participant!.isVerified}
+                  />
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {participant.displayName}
+                      {conv.isGroup ? conv.groupName || 'Group chat' : participant!.displayName}
                     </p>
                     {conv.lastMessage && (
                       <span className="text-[10px] text-slate-400">
@@ -102,7 +110,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
                   </div>
                   <div className="flex items-center justify-between mt-0.5">
                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {conv.lastMessage?.content || 'Started a conversation'}
+                      {conv.lastMessage ? `${conv.isGroup && conv.lastMessage.sender ? `${conv.lastMessage.sender.displayName}: ` : ''}${conv.lastMessage.content || (conv.lastMessage.media?.type === 'video' ? '🎥 Video' : '📷 Photo')}` : conv.isGroup ? `${conv.participants.length} members` : 'Started a conversation'}
                     </p>
                     {conv.unreadCount && conv.unreadCount > 0 ? (
                       <span className="bg-brand-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full ml-2">
@@ -111,7 +119,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
                     ) : null}
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })
         )}

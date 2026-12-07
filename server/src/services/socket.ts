@@ -56,16 +56,22 @@ export const initSocket = (httpServer: HttpServer): Server => {
     }
     onlineUsers.get(userId)!.add(socket.id);
 
+    // Send a presence snapshot so a reconnecting tab doesn't wait for the next user event.
+    for (const onlineUserId of onlineUsers.keys()) {
+      if (onlineUserId !== userId) socket.emit('user_presence', { userId: onlineUserId, status: 'online' });
+    }
+
     // Join personal user room for direct notifications and events
     socket.join(`user:${userId}`);
 
     console.log(`[Socket] User ${username} (${userId}) connected (Socket ID: ${socket.id})`);
 
     // Direct Conversation Room Handlers
-    socket.on('join_conversation', (conversationId: string) => {
+    socket.on('join_conversation', (conversationId: string, acknowledge?: (result: { joined: boolean }) => void) => {
       void Conversation.exists({ _id: conversationId, participants: userId }).then((isParticipant) => {
         if (isParticipant && socket.connected) socket.join(`conversation:${conversationId}`);
-      }).catch(() => undefined);
+        acknowledge?.({ joined: Boolean(isParticipant) });
+      }).catch(() => acknowledge?.({ joined: false }));
     });
 
     socket.on('leave_conversation', (conversationId: string) => {

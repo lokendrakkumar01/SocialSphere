@@ -6,7 +6,7 @@ export interface IMessage extends Document {
   content: string;
   media?: {
     url: string;
-    type: 'image' | 'file';
+    type: 'image' | 'video' | 'file';
   };
   readBy: mongoose.Types.ObjectId[];
   deletedFor: mongoose.Types.ObjectId[];
@@ -35,7 +35,7 @@ const MessageSchema = new Schema<IMessage>(
     },
     media: {
       url: { type: String },
-      type: { type: String, enum: ['image', 'file'] },
+      type: { type: String, enum: ['image', 'video', 'file'] },
     },
     readBy: [
       {

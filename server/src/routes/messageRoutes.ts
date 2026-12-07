@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getConversations,
   getOrCreateConversation,
+  createGroupConversation,
   getMessages,
   sendMessage,
   markConversationAsRead,
@@ -17,6 +18,7 @@ router.use(authenticateToken);
 
 router.get('/conversations', asyncHandler(getConversations));
 router.post('/conversations', asyncHandler(getOrCreateConversation));
+router.post('/groups', asyncHandler(createGroupConversation));
 router.get('/conversations/:conversationId/messages', asyncHandler(getMessages));
 router.post('/conversations/:conversationId/messages', asyncHandler(sendMessage));
 router.post('/conversations/:conversationId/read', asyncHandler(markConversationAsRead));

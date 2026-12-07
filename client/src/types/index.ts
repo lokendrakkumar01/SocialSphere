@@ -86,7 +86,7 @@ export interface Message {
   content: string;
   media?: {
     url: string;
-    type: 'image' | 'file';
+    type: 'image' | 'video' | 'file';
   };
   readBy: string[];
   createdAt: string;
@@ -95,6 +95,8 @@ export interface Message {
 export interface Conversation {
   _id: string;
   participants: User[];
+  isGroup?: boolean;
+  groupName?: string;
   lastMessage?: Message;
   unreadCount?: number;
   otherParticipant?: User;

@@ -22,16 +22,19 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         socket.disconnect();
         setSocket(null);
       }
+      setOnlineUsers(new Set());
       return;
     }
 
-    const token = localStorage.getItem('socialsphere_access_token');
     const socketUrl = import.meta.env.VITE_WS_URL || window.location.origin;
 
     const newSocket = io(socketUrl, {
-      auth: { token },
+      auth: (callback) => callback({ token: localStorage.getItem('socialsphere_access_token') }),
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 5000,
+      timeout: 10000,
     });
 
     newSocket.on('connect', () => {
