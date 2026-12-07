@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Heart, MessageCircle, Share2, Volume2, VolumeX, Play, Pause, Bookmark } from 'lucide-react';
 import { Post } from '../../types';
@@ -12,15 +12,66 @@ interface ShortVideoFeedProps {
 
 export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
   const [activePostId, setActivePostId] = useState<string | null>(null);
-  const [isMuted, setIsMuted] = useState(true);
+  const [soundEnabledByPost, setSoundEnabledByPost] = useState<Record<string, boolean>>({});
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
   const [likesCounts, setLikesCounts] = useState<Record<string, number>>({});
   const [activeModalPostId, setActiveModalPostId] = useState<string | null>(null);
+  const cardRefs = useRef(new Map<string, HTMLDivElement>());
+  const videoRefs = useRef(new Map<string, HTMLVideoElement>());
 
   // Filter video posts
   const videoPosts = posts.filter(
     (p) => p.media && p.media.some((m) => m.type === 'video')
   );
+
+  // Only play the reel that is mostly visible. This avoids every feed video
+  // playing at once and ensures audio from one reel never leaks into another.
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') {
+      setActivePostId(videoPosts[0]?._id ?? null);
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      const mostVisible = entries
+        .filter((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6)
+        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (mostVisible) {
+        setActivePostId(mostVisible.target.getAttribute('data-post-id'));
+      } else if (entries.some((entry) => !entry.isIntersecting || entry.intersectionRatio < 0.6)) {
+        setActivePostId(null);
+      }
+    }, { threshold: [0, 0.25, 0.6, 0.8, 1] });
+
+    videoPosts.forEach((post) => {
+      const card = cardRefs.current.get(post._id);
+      if (card) observer.observe(card);
+    });
+    return () => observer.disconnect();
+  }, [posts]);
+
+  useEffect(() => {
+    videoRefs.current.forEach((video, postId) => {
+      const isActive = postId === activePostId;
+      video.muted = !isActive || !soundEnabledByPost[postId];
+      if (isActive) video.play().catch(() => undefined);
+      else video.pause();
+    });
+  }, [activePostId, soundEnabledByPost]);
+
+  const toggleSound = (postId: string) => {
+    const enableSound = !soundEnabledByPost[postId];
+    setSoundEnabledByPost((current) => ({ ...current, [postId]: enableSound }));
+
+    // Apply immediately within the user's click gesture so mobile browsers allow audio.
+    const video = videoRefs.current.get(postId);
+    if (video && postId === activePostId) {
+      video.muted = !enableSound;
+      if (enableSound) video.play().catch(() => {
+        setSoundEnabledByPost((current) => ({ ...current, [postId]: false }));
+      });
+    }
+  };
 
   const handleLikeToggle = async (post: Post) => {
     const isLiked = likedPosts[post._id] ?? !!post.isLiked;
@@ -65,24 +116,36 @@ export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
         return (
           <div
             key={post._id}
+            ref={(node) => {
+              if (node) cardRefs.current.set(post._id, node);
+              else cardRefs.current.delete(post._id);
+            }}
+            data-post-id={post._id}
             className="relative w-full max-w-sm h-[75vh] max-h-[680px] bg-black rounded-3xl overflow-hidden shadow-2xl flex items-center justify-center group"
           >
             {/* Video Element */}
             <video
               src={videoMedia.url}
+              ref={(node) => {
+                if (node) videoRefs.current.set(post._id, node);
+                else videoRefs.current.delete(post._id);
+              }}
               loop
-              autoPlay
-              muted={isMuted}
+              autoPlay={activePostId === post._id}
+              muted={activePostId !== post._id || !soundEnabledByPost[post._id]}
               playsInline
+              preload={activePostId === post._id ? 'auto' : 'metadata'}
               className="w-full h-full object-cover"
             />
 
             {/* Sound Toggle Button */}
             <button
-              onClick={() => setIsMuted(!isMuted)}
+              onClick={() => toggleSound(post._id)}
+              aria-label={soundEnabledByPost[post._id] ? 'Mute this video' : 'Enable sound for this video'}
+              aria-pressed={!!soundEnabledByPost[post._id]}
               className="absolute top-4 right-4 p-2.5 bg-black/50 hover:bg-black/70 text-white rounded-full backdrop-blur-md transition-colors z-20"
             >
-              {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              {soundEnabledByPost[post._id] ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
             </button>
 
             {/* Right Action Bar */}
