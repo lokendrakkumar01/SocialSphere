@@ -95,6 +95,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     const handleMsgDeleted = ({ messageId }: { messageId: string }) => {
       setMessages((prev) => prev.filter((m) => m._id !== messageId));
     };
+    const handleMsgDeletedForMe = ({ messageId }: { messageId: string }) => {
+      setMessages((prev) => prev.filter((m) => m._id !== messageId));
+    };
     const handleMsgEdited = ({ messageId, content }: { messageId: string; content: string }) => {
       setMessages((prev) =>
         prev.map((m) => m._id === messageId ? { ...m, content, isEdited: true } : m)
@@ -104,6 +107,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
     socket.on('new_message', handleNewMessage);
     socket.on('user_typing', handleTyping);
     socket.on('message_deleted', handleMsgDeleted);
+    socket.on('message_deleted_for_me', handleMsgDeletedForMe);
     socket.on('message_edited', handleMsgEdited);
 
     return () => {
@@ -111,6 +115,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversationId, recipien
       socket.off('new_message', handleNewMessage);
       socket.off('user_typing', handleTyping);
       socket.off('message_deleted', handleMsgDeleted);
+      socket.off('message_deleted_for_me', handleMsgDeletedForMe);
       socket.off('message_edited', handleMsgEdited);
     };
   }, [socket, conversationId, recipient._id]);

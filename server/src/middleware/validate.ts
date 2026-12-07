@@ -11,7 +11,7 @@ export const validateBody = (schema: ZodSchema) => {
         res.status(400).json({
           success: false,
           message: 'Validation failed',
-          errors: error.errors.map((e) => ({
+          errors: error.issues.map((e) => ({
             field: e.path.join('.'),
             message: e.message,
           })),
@@ -26,14 +26,14 @@ export const validateBody = (schema: ZodSchema) => {
 export const validateQuery = (schema: ZodSchema) => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      req.query = await schema.parseAsync(req.query);
+      req.query = (await schema.parseAsync(req.query)) as any;
       next();
     } catch (error) {
       if (error instanceof ZodError) {
         res.status(400).json({
           success: false,
           message: 'Query parameter validation failed',
-          errors: error.errors.map((e) => ({
+          errors: error.issues.map((e) => ({
             field: e.path.join('.'),
             message: e.message,
           })),

@@ -98,4 +98,21 @@ describe('Posts & Social Interactions Integration Tests', () => {
     expect(commentRes.body.success).toBe(true);
     expect(commentRes.body.data.content).toBe('Awesome test post!');
   });
+
+  it('does not reveal a private account’s liked posts to non-followers', async () => {
+    const privateUser = await User.create({
+      username: 'private_tester',
+      email: 'private@example.com',
+      passwordHash: 'dummy',
+      displayName: 'Private User',
+      isPrivate: true,
+    });
+
+    const response = await request(app)
+      .get(`/api/v1/users/${privateUser._id}/likes`)
+      .set('Authorization', `Bearer ${authToken}`);
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('This account is private');
+  });
 });

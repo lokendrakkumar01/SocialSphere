@@ -20,7 +20,7 @@ export const getConversations = async (req: AuthenticatedRequest, res: Response)
 
   // Fetch unread totals in one indexed aggregation instead of one query per conversation.
   const unreadRows = await Message.aggregate([
-    { $match: { conversation: { $in: conversations.map((conv) => conv._id) }, sender: { $ne: new mongoose.Types.ObjectId(userId) }, readBy: { $ne: new mongoose.Types.ObjectId(userId) } } },
+    { $match: { conversation: { $in: conversations.map((conv) => conv._id) }, sender: { $ne: new mongoose.Types.ObjectId(userId) }, readBy: { $ne: new mongoose.Types.ObjectId(userId) }, deletedFor: { $ne: new mongoose.Types.ObjectId(userId) } } },
     { $group: { _id: '$conversation', count: { $sum: 1 } } },
   ]);
   const unreadCounts = new Map(unreadRows.map((row) => [row._id.toString(), row.count]));
@@ -101,13 +101,13 @@ export const getMessages = async (req: AuthenticatedRequest, res: Response): Pro
     return;
   }
 
-  const messages = await Message.find({ conversation: conversationId })
+  const messages = await Message.find({ conversation: conversationId, deletedFor: { $ne: userId } })
     .sort({ createdAt: -1 })
     .skip((page - 1) * limit)
     .limit(limit)
     .populate('sender', 'username displayName avatar');
 
-  const total = await Message.countDocuments({ conversation: conversationId });
+  const total = await Message.countDocuments({ conversation: conversationId, deletedFor: { $ne: userId } });
 
   res.status(200).json({
     success: true,
@@ -230,16 +230,17 @@ export const deleteMessage = async (req: AuthenticatedRequest, res: Response): P
 
   const isOwner = message.sender.toString() === userId;
 
-  if (forEveryone && isOwner) {
+  if (forEveryone && !isOwner) {
+    res.status(403).json({ success: false, message: 'Only the sender can delete a message for everyone' });
+    return;
+  }
+
+  if (forEveryone) {
     await message.deleteOne();
     emitToConversation(conv._id.toString(), 'message_deleted', { messageId });
   } else {
-    // Delete for me — just remove from this user's view (soft approach: not stored, just removed from this user's returned messages)
-    // For simplicity we delete the message doc only if user is sender, otherwise no-op (just send OK)
-    if (isOwner) {
-      await message.deleteOne();
-      emitToConversation(conv._id.toString(), 'message_deleted', { messageId });
-    }
+    await Message.updateOne({ _id: messageId }, { $addToSet: { deletedFor: userId } });
+    emitToUser(userId, 'message_deleted_for_me', { messageId });
   }
 
   res.status(200).json({ success: true, message: 'Message deleted' });

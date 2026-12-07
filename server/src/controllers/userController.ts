@@ -263,20 +263,75 @@ export const getUserLikedPosts = async (req: AuthenticatedRequest, res: Response
   const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 15));
 
+  const targetUser = await User.findById(targetId).select('isPrivate blockedUsers');
+  if (!targetUser) {
+    res.status(404).json({ success: false, message: 'User not found' });
+    return;
+  }
+
+  const isOwnProfile = currentUserId === targetId;
+  if (!isOwnProfile) {
+    const targetBlocksViewer = !!currentUserId && targetUser.blockedUsers.some((id) => id.toString() === currentUserId);
+    const viewer = currentUserId ? await User.findById(currentUserId).select('blockedUsers') : null;
+    const viewerBlocksTarget = !!viewer?.blockedUsers.some((id) => id.toString() === targetId);
+    if (targetBlocksViewer || viewerBlocksTarget) {
+      res.status(404).json({ success: false, message: 'User not found' });
+      return;
+    }
+    if (targetUser.isPrivate) {
+      const isFollowing = currentUserId
+        ? await Follow.exists({ follower: currentUserId, following: targetId, status: 'accepted' })
+        : false;
+      if (!isFollowing) {
+        res.status(403).json({ success: false, message: 'This account is private' });
+        return;
+      }
+    }
+  }
+
   const likes = await Like.find({ user: targetId, targetType: 'Post' })
     .sort({ createdAt: -1 })
     .skip((page - 1) * limit)
     .limit(limit)
     .populate({
       path: 'target',
-      populate: { path: 'author', select: 'username displayName avatar isVerified' },
+      match: { isDeleted: false },
+      populate: { path: 'author', select: 'username displayName avatar isVerified isPrivate' },
     });
 
-  const posts = likes.map((l) => l.target).filter(Boolean);
+  let posts = likes.map((l) => l.target).filter(Boolean) as any[];
+  if (posts.length) {
+    const authorIds = [...new Set(posts.map((post) => post.author?._id?.toString()).filter(Boolean))];
+    const [acceptedFollows, blockingAuthors] = await Promise.all([
+      currentUserId
+        ? Follow.find({ follower: currentUserId, following: { $in: authorIds }, status: 'accepted' }).select('following')
+        : Promise.resolve([]),
+      currentUserId
+        ? User.find({ _id: { $in: authorIds }, blockedUsers: currentUserId }).select('_id')
+        : Promise.resolve([]),
+    ]);
+    const followedIds = new Set(acceptedFollows.map((follow: any) => follow.following.toString()));
+    const blockedAuthorIds = new Set(blockingAuthors.map((author: any) => author._id.toString()));
+    posts = posts.filter((post) => {
+      const authorId = post.author?._id?.toString();
+      if (!authorId) return false;
+      if (authorId === currentUserId) return true;
+      if (blockedAuthorIds.has(authorId)) return false;
+      const followsAuthor = !!currentUserId && followedIds.has(authorId);
+      return post.visibility === 'public' && !post.author.isPrivate ||
+        followsAuthor && post.visibility !== 'private';
+    });
+  }
+
+  const data = posts.map((post) => {
+    const result = post.toJSON();
+    if (result.author) delete result.author.isPrivate;
+    return result;
+  });
 
   res.status(200).json({
     success: true,
-    data: posts,
+    data,
   });
 };
 

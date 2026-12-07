@@ -9,6 +9,7 @@ export interface IMessage extends Document {
     type: 'image' | 'file';
   };
   readBy: mongoose.Types.ObjectId[];
+  deletedFor: mongoose.Types.ObjectId[];
   isEdited: boolean;
   createdAt: Date;
 }
@@ -42,6 +43,12 @@ const MessageSchema = new Schema<IMessage>(
         ref: 'User',
       },
     ],
+    deletedFor: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     isEdited: {
       type: Boolean,
       default: false,
@@ -55,5 +62,6 @@ const MessageSchema = new Schema<IMessage>(
 
 MessageSchema.index({ conversation: 1, createdAt: -1 });
 MessageSchema.index({ conversation: 1, sender: 1, readBy: 1 });
+MessageSchema.index({ conversation: 1, deletedFor: 1, createdAt: -1 });
 
 export const Message = mongoose.model<IMessage>('Message', MessageSchema);

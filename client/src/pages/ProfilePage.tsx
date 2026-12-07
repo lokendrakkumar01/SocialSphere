@@ -22,6 +22,8 @@ export const ProfilePage: React.FC = () => {
   const {
     data: profileUser,
     isLoading: isProfileLoading,
+    isError: isProfileError,
+    refetch: refetchProfile,
   } = useQuery<User>({
     queryKey: ['profile', resolvedUsername],
     queryFn: async () => {
@@ -39,7 +41,7 @@ export const ProfilePage: React.FC = () => {
   const isSelf = currentUser?._id === profileUser?._id;
 
   // 2. Fetch User's Posts / Likes / Saved based on activeTab
-  const { data: posts = [], isLoading: isPostsLoading } = useQuery<Post[]>({
+  const { data: posts = [], isLoading: isPostsLoading, isError: isPostsError, refetch: refetchPosts } = useQuery<Post[]>({
     queryKey: ['profile-posts', profileUser?._id, activeTab],
     queryFn: async () => {
       if (!profileUser?._id) return [];
@@ -67,11 +69,12 @@ export const ProfilePage: React.FC = () => {
       <div className="p-12 text-center bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
         <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
         <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-          User Not Found
+          {isProfileError ? 'Could not load profile' : 'User Not Found'}
         </h3>
         <p className="text-xs text-slate-400">
-          The user "@{resolvedUsername}" may not exist or has set their account to private.
+          {isProfileError ? 'Check your connection and try again.' : `The user "@${resolvedUsername}" may not exist or has set their account to private.`}
         </p>
+        {isProfileError && <button onClick={() => refetchProfile()} className="text-xs font-semibold text-brand-500 hover:underline">Try Again</button>}
       </div>
     );
   }
@@ -146,6 +149,11 @@ export const ProfilePage: React.FC = () => {
             <PostCardSkeleton />
             <PostCardSkeleton />
           </>
+        ) : isPostsError ? (
+          <div className="py-12 text-center text-slate-400 text-xs space-y-2">
+            <p>Could not load {activeTab}.</p>
+            <button onClick={() => refetchPosts()} className="font-semibold text-brand-500 hover:underline">Try Again</button>
+          </div>
         ) : displayedPosts.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs">
             No {activeTab} to show yet.

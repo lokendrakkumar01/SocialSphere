@@ -19,14 +19,14 @@ interface UploadSignature {
 }
 
 const allowedTypes = new Set([
-  'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif',
   'video/mp4', 'video/quicktime', 'video/webm',
 ]);
 
 /** Upload directly from the browser to Cloudinary; Render only signs the request. */
 export async function uploadMedia(file: File, onProgress?: (percent: number) => void): Promise<UploadedMedia> {
   if (!allowedTypes.has(file.type)) {
-    throw new Error('Choose a JPEG, PNG, GIF, WebP, MP4, MOV, or WebM file.');
+    throw new Error('Choose a JPEG, PNG, GIF, WebP, HEIC, HEIF, MP4, MOV, or WebM file.');
   }
 
   const { data: response } = await api.post<{ success: boolean; data: UploadSignature }>('/uploads/signature');
