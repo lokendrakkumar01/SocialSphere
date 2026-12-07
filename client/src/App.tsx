@@ -19,7 +19,13 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ de
 const WakingScreen: React.FC<{ waking: boolean }> = ({ waking }) => (
   <div className="min-h-screen bg-[#0b0f19] flex flex-col items-center justify-center text-white gap-6">
     {/* Logo */}
-    <BrandMark className="scale-110" light />
+    <div className="flex items-center gap-3">
+      <BrandMark className="h-12 w-12" />
+      <div>
+        <h1 className="text-2xl font-black tracking-tight">SocialSphere</h1>
+        <p className="text-xs text-slate-400">PLATFORM V1.0</p>
+      </div>
+    </div>
 
     {/* Status */}
     <div className="flex flex-col items-center gap-3">
