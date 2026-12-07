@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Image, Video, Globe, Users, Lock, X, Loader2 } from 'lucide-react';
-import { uploadMedia } from '../../api/upload';
+import { Image, X, Loader2 } from 'lucide-react';
+import { uploadMediaBatch } from '../../api/upload';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
@@ -24,20 +24,36 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadCompleted, setUploadCompleted] = useState(0);
+  const [uploadTotal, setUploadTotal] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    if (files.length + mediaList.length > 20) {
+      setError('A post can include up to 20 photos or videos. Remove some media and try again.');
+      e.target.value = '';
+      return;
+    }
 
     setIsUploading(true);
     setUploadProgress(0);
+    setUploadCompleted(0);
+    setUploadTotal(files.length);
     setError(null);
 
     try {
-      const media = await uploadMedia(file, setUploadProgress);
-      setMediaList((prev) => [...prev, media]);
+      const result = await uploadMediaBatch(files, (percent, completed, total) => {
+        setUploadProgress(percent);
+        setUploadCompleted(completed);
+        setUploadTotal(total);
+      });
+      if (result.uploaded.length) setMediaList((prev) => [...prev, ...result.uploaded]);
+      if (result.failed.length) {
+        setError(`${result.uploaded.length} uploaded; ${result.failed.length} failed. ${result.failed.slice(0, 2).join(' • ')}`);
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Failed to upload media');
     } finally {
@@ -151,6 +167,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
               ref={fileInputRef}
               type="file"
               accept="image/*,video/*"
+              multiple
               className="hidden"
               onChange={handleFileUpload}
             />
@@ -161,7 +178,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
               className="p-2 rounded-xl text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition-colors flex items-center gap-1.5 text-xs font-semibold"
             >
               {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Image className="w-5 h-5" />}
-              <span>{isUploading ? (uploadProgress >= 99 ? 'Processing video...' : `Uploading ${uploadProgress}%`) : 'Photo / Video'}</span>
+              <span>{isUploading ? `Uploading ${uploadCompleted}/${uploadTotal} · ${uploadProgress}%` : 'Photo / Video'}</span>
             </button>
           </div>
 
@@ -169,7 +186,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
             Publish
           </Button>
         </div>
-        {isUploading && <p className="text-[11px] text-slate-400">Large videos can take a few minutes on mobile data. Keep this screen open while they upload.</p>}
+        {isUploading && <p className="text-[11px] text-slate-400">Up to 3 files upload at once for a faster, stable upload. You can add up to 20 photos or videos per post; keep this screen open.</p>}
       </form>
     </Modal>
   );

@@ -19,7 +19,7 @@ export const createPostSchema = z.object({
         width: z.number().optional(),
         height: z.number().optional(),
       })
-    )
+    ).max(20, 'A post can contain up to 20 photos or videos')
     .default([]),
   visibility: z.enum(['public', 'followers', 'private']).default('public'),
   originalPost: z.string().optional(),

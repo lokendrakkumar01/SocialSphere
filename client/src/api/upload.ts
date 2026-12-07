@@ -6,6 +6,13 @@ export interface UploadedMedia {
   type: 'image' | 'video';
 }
 
+export interface BatchUploadResult {
+  uploaded: UploadedMedia[];
+  failed: string[];
+}
+
+type UploadProgress = (percent: number, completed: number, total: number) => void;
+
 interface UploadSignature {
   cloudName: string;
   apiKey: string;
@@ -48,19 +55,19 @@ function getUploadTimeoutMs(file: File): number {
   return Math.min(30 * 60_000, Math.max(180_000, Math.ceil(estimatedMs)));
 }
 
-/** Upload directly from the browser to Cloudinary; Render only signs the request. */
-export async function uploadMedia(file: File, onProgress?: (percent: number) => void): Promise<UploadedMedia> {
+function getFileValidationError(file: File): string | null {
   const extension = file.name.split('.').pop()?.toLowerCase() || '';
   if (!allowedTypes.has(file.type) && !allowedExtensions.has(extension)) {
-    throw new Error('Choose a JPEG, PNG, GIF, WebP, HEIC, HEIF, MP4, MOV, WebM, M4V, or 3GP video.');
+    return 'Unsupported file type';
   }
+  return null;
+}
 
-  const { data: response } = await api.post<{ success: boolean; data: UploadSignature }>('/uploads/signature');
-  const signature = response.data;
-  if (file.size > signature.maxFileSizeBytes) {
-    throw new Error(`File is too large. Maximum size is ${Math.round(signature.maxFileSizeBytes / 1024 / 1024)} MB.`);
-  }
-
+async function uploadSignedFile(
+  file: File,
+  signature: UploadSignature,
+  onProgress: (loaded: number) => void,
+): Promise<UploadedMedia> {
   const form = new FormData();
   form.append('file', file);
   form.append('api_key', signature.apiKey);
@@ -81,9 +88,7 @@ export async function uploadMedia(file: File, onProgress?: (percent: number) => 
         // Large videos on mobile uplinks can need several minutes. Estimate a safe
         // bounded timeout instead of failing every upload at the same 3-minute mark.
         timeout: getUploadTimeoutMs(file),
-        onUploadProgress: (event) => {
-          if (event.total) onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-        },
+        onUploadProgress: (event) => onProgress(event.loaded),
       },
     ));
   } catch (error) {
@@ -96,9 +101,80 @@ export async function uploadMedia(file: File, onProgress?: (percent: number) => 
   }
 
   if (!data.secure_url) throw new Error('Cloudinary did not return a media URL.');
-  onProgress?.(100);
   return {
     url: data.secure_url,
     type: data.resource_type === 'video' ? 'video' : 'image',
   };
+}
+
+/** Sign once, then upload a bounded number of files directly to Cloudinary in parallel. */
+export async function uploadMediaBatch(files: File[], onProgress?: UploadProgress): Promise<BatchUploadResult> {
+  if (!files.length) return { uploaded: [], failed: [] };
+  const results: Array<UploadedMedia | undefined> = new Array(files.length);
+  const failures: string[] = [];
+  const accepted = files
+    .map((file, index) => ({ file, index, validationError: getFileValidationError(file) }))
+    .filter((item) => {
+      if (item.validationError) failures.push(`${item.file.name}: ${item.validationError}`);
+      return !item.validationError;
+    });
+  if (!accepted.length) return { uploaded: [], failed: failures };
+
+  // One Render request signs the batch; upload payloads travel directly from browser to Cloudinary.
+  const { data: response } = await api.post<{ success: boolean; data: UploadSignature[] }>(
+    '/uploads/signatures',
+    { count: accepted.length },
+  );
+  const signatures = response.data;
+  let nextIndex = 0;
+  let completed = 0;
+  const loadedByIndex = new Map<number, number>();
+  const totalBytes = accepted.reduce((sum, { file }) => sum + file.size, 0);
+
+  const reportProgress = () => {
+    const loaded = [...loadedByIndex.values()].reduce((sum, value) => sum + value, 0);
+    onProgress?.(Math.min(99, Math.round((loaded / Math.max(totalBytes, 1)) * 100)), completed, files.length);
+  };
+  const worker = async () => {
+    while (true) {
+      const current = nextIndex++;
+      if (current >= accepted.length) return;
+      const item = accepted[current];
+      const signature = signatures[current];
+      if (!signature) {
+        failures.push(`${item.file.name}: Missing upload signature`);
+        completed += 1;
+        continue;
+      }
+      if (item.file.size > signature.maxFileSizeBytes) {
+        failures.push(`${item.file.name}: Maximum size is ${Math.round(signature.maxFileSizeBytes / 1024 / 1024)} MB`);
+        completed += 1;
+        continue;
+      }
+      try {
+        results[item.index] = await uploadSignedFile(item.file, signature, (loaded) => {
+          loadedByIndex.set(item.index, Math.min(loaded, item.file.size));
+          reportProgress();
+        });
+        loadedByIndex.set(item.index, item.file.size);
+      } catch (error) {
+        failures.push(`${item.file.name}: ${error instanceof Error ? error.message : 'Upload failed'}`);
+      } finally {
+        completed += 1;
+        reportProgress();
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(3, accepted.length) }, () => worker()));
+  onProgress?.(100, files.length, files.length);
+  return { uploaded: results.filter((item): item is UploadedMedia => Boolean(item)), failed: failures };
+}
+
+/** Backward-compatible single-file helper used for avatars, stories, and chat attachments. */
+export async function uploadMedia(file: File, onProgress?: (percent: number) => void): Promise<UploadedMedia> {
+  const result = await uploadMediaBatch([file], (percent) => onProgress?.(percent));
+  if (result.failed.length) throw new Error(result.failed[0].replace(`${file.name}: `, ''));
+  if (!result.uploaded[0]) throw new Error('Upload failed. Please try again.');
+  return result.uploaded[0];
 }

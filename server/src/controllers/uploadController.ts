@@ -5,25 +5,17 @@ import { v2 as cloudinary } from 'cloudinary';
 import { env } from '../config/env';
 import { randomUUID } from 'crypto';
 
-export const createUploadSignature = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
-    res.status(503).json({ success: false, message: 'Cloudinary uploads are not configured' });
-    return;
-  }
-
+const getUploadSignatures = (count: number) => {
   const timestamp = Math.floor(Date.now() / 1000);
-  const paramsToSign = {
-    allowed_formats: 'jpg,jpeg,png,gif,webp,heic,heif,mp4,mov,webm,m4v,3gp,3g2',
-    folder: 'socialsphere',
-    overwrite: false,
-    public_id: randomUUID(),
-    timestamp,
-  };
-  const signature = cloudinary.utils.api_sign_request(paramsToSign, env.CLOUDINARY_API_SECRET);
-
-  res.status(200).json({
-    success: true,
-    data: {
+  return Array.from({ length: count }, () => {
+    const paramsToSign = {
+      allowed_formats: 'jpg,jpeg,png,gif,webp,heic,heif,mp4,mov,webm,m4v,3gp,3g2',
+      folder: 'socialsphere',
+      overwrite: false,
+      public_id: randomUUID(),
+      timestamp,
+    };
+    return {
       cloudName: env.CLOUDINARY_CLOUD_NAME,
       apiKey: env.CLOUDINARY_API_KEY,
       timestamp,
@@ -31,10 +23,35 @@ export const createUploadSignature = async (req: AuthenticatedRequest, res: Resp
       allowedFormats: paramsToSign.allowed_formats,
       overwrite: paramsToSign.overwrite,
       publicId: paramsToSign.public_id,
-      signature,
+      signature: cloudinary.utils.api_sign_request(paramsToSign, env.CLOUDINARY_API_SECRET!),
       maxFileSizeBytes: env.MAX_FILE_SIZE_MB * 1024 * 1024,
-    },
+    };
   });
+};
+
+export const createUploadSignature = async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    res.status(503).json({ success: false, message: 'Cloudinary uploads are not configured' });
+    return;
+  }
+
+  res.status(200).json({
+    success: true,
+    data: getUploadSignatures(1)[0],
+  });
+};
+
+export const createUploadSignatures = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    res.status(503).json({ success: false, message: 'Cloudinary uploads are not configured' });
+    return;
+  }
+  const count = Number(req.body?.count);
+  if (!Number.isInteger(count) || count < 1 || count > 20) {
+    res.status(400).json({ success: false, message: 'Request between 1 and 20 upload signatures' });
+    return;
+  }
+  res.status(200).json({ success: true, data: getUploadSignatures(count) });
 };
 
 export const uploadFile = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
