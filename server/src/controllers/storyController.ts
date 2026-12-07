@@ -72,8 +72,7 @@ export const createStory = async (req: AuthenticatedRequest, res: Response): Pro
     return;
   }
 
-  const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + 24); // 24-hour expiration
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   const story = await Story.create({
     author: authorId,

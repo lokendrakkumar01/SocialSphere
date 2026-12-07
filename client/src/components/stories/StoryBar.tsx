@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { api } from '../../api/client';
 import { StoryGroup } from '../../types';
@@ -10,6 +10,7 @@ import { CreateStoryModal } from './CreateStoryModal';
 
 export const StoryBar: React.FC = () => {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [selectedGroupIndex, setSelectedGroupIndex] = useState<number | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -20,6 +21,22 @@ export const StoryBar: React.FC = () => {
       return res.data.data;
     },
   });
+
+  // Refresh the visible story row at the next expiry even if the page stays open.
+  useEffect(() => {
+    const now = Date.now();
+    const nextExpiry = storyGroups
+      .flatMap((group) => group.stories)
+      .map((story) => Date.parse(story.expiresAt))
+      .filter((expiresAt) => Number.isFinite(expiresAt) && expiresAt > now)
+      .sort((a, b) => a - b)[0];
+
+    if (!nextExpiry) return;
+    const timer = window.setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: ['stories'] });
+    }, Math.min(nextExpiry - now + 50, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [storyGroups, queryClient]);
 
   return (
     <>
