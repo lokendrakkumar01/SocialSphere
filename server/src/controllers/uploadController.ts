@@ -13,7 +13,7 @@ export const createUploadSignature = async (req: AuthenticatedRequest, res: Resp
 
   const timestamp = Math.floor(Date.now() / 1000);
   const paramsToSign = {
-    allowed_formats: 'jpg,jpeg,png,gif,webp,heic,heif,mp4,mov,webm',
+    allowed_formats: 'jpg,jpeg,png,gif,webp,heic,heif,mp4,mov,webm,m4v,3gp,3g2',
     folder: 'socialsphere',
     overwrite: false,
     public_id: randomUUID(),

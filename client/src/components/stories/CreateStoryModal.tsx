@@ -100,9 +100,9 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onCl
               {isUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Upload className="w-6 h-6" />}
             </div>
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              {isUploading ? `Uploading media... ${uploadProgress}%` : 'Click to upload photo or video'}
+              {isUploading ? (uploadProgress >= 99 ? 'Processing video...' : `Uploading media... ${uploadProgress}%`) : 'Click to upload photo or video'}
             </p>
-            <p className="text-[10px] text-slate-400">Story will remain visible for 24 hours</p>
+            <p className="text-[10px] text-slate-400">{isUploading ? 'Large videos can take a few minutes on mobile data. Keep this screen open.' : 'Story will remain visible for 24 hours'}</p>
           </div>
         )}
 

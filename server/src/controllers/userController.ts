@@ -14,7 +14,7 @@ export const getUserProfile = async (req: AuthenticatedRequest, res: Response): 
   const currentUserId = req.user?.userId;
 
   const user = await User.findOne({ username: username.toLowerCase() })
-    .select('-email -blockedUsers -mutedUsers');
+    .select('-email -mutedUsers');
   if (!user) {
     res.status(404).json({ success: false, message: 'User not found' });
     return;
@@ -46,10 +46,13 @@ export const getUserProfile = async (req: AuthenticatedRequest, res: Response): 
     }
   }
 
+  const publicProfile = user.toJSON() as Record<string, any>;
+  delete publicProfile.blockedUsers;
+
   res.status(200).json({
     success: true,
     data: {
-      ...user.toJSON(),
+      ...publicProfile,
       isFollowing,
       isFollowRequested,
       isBlocked,

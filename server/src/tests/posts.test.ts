@@ -115,4 +115,31 @@ describe('Posts & Social Interactions Integration Tests', () => {
     expect(response.status).toBe(403);
     expect(response.body.message).toBe('This account is private');
   });
+
+  it('loads an existing public profile by username', async () => {
+    const response = await request(app)
+      .get('/api/v1/users/profile/tester')
+      .set('Authorization', `Bearer ${authToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.username).toBe('tester');
+    expect(response.body.data.blockedUsers).toBeUndefined();
+  });
+
+  it('returns a clear forbidden response when the profile owner blocked the viewer', async () => {
+    const owner = await User.create({
+      username: 'blocking_tester',
+      email: 'blocking@example.com',
+      passwordHash: 'dummy',
+      displayName: 'Blocking User',
+      blockedUsers: [userId],
+    });
+
+    const response = await request(app)
+      .get(`/api/v1/users/profile/${owner.username}`)
+      .set('Authorization', `Bearer ${authToken}`);
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('You cannot view this profile');
+  });
 });

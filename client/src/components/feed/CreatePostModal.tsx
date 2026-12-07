@@ -161,7 +161,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
               className="p-2 rounded-xl text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition-colors flex items-center gap-1.5 text-xs font-semibold"
             >
               {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Image className="w-5 h-5" />}
-              <span>{isUploading ? `Uploading ${uploadProgress}%` : 'Photo / Video'}</span>
+              <span>{isUploading ? (uploadProgress >= 99 ? 'Processing video...' : `Uploading ${uploadProgress}%`) : 'Photo / Video'}</span>
             </button>
           </div>
 
@@ -169,6 +169,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
             Publish
           </Button>
         </div>
+        {isUploading && <p className="text-[11px] text-slate-400">Large videos can take a few minutes on mobile data. Keep this screen open while they upload.</p>}
       </form>
     </Modal>
   );

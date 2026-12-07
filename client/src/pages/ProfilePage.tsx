@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Grid, Image as ImageIcon, Heart, Bookmark, AlertCircle } from 'lucide-react';
 import { api } from '../api/client';
@@ -11,6 +12,7 @@ import { PostCardSkeleton } from '../components/common/Skeleton';
 
 export const ProfilePage: React.FC = () => {
   const { username } = useParams<{ username: string }>();
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'posts' | 'media' | 'likes' | 'saved'>('posts');
@@ -23,6 +25,7 @@ export const ProfilePage: React.FC = () => {
     data: profileUser,
     isLoading: isProfileLoading,
     isError: isProfileError,
+    error: profileError,
     refetch: refetchProfile,
   } = useQuery<User>({
     queryKey: ['profile', resolvedUsername],
@@ -34,6 +37,10 @@ export const ProfilePage: React.FC = () => {
       return res.data.data;
     },
     enabled: !!resolvedUsername,
+    retry: (failureCount, error) => {
+      if (isAxiosError(error) && error.response && error.response.status < 500) return false;
+      return failureCount < 2;
+    },
     initialData: isOwnProfileRoute ? currentUser : undefined,
     staleTime: isOwnProfileRoute ? 60_000 : 15_000,
   });
@@ -65,16 +72,33 @@ export const ProfilePage: React.FC = () => {
   }
 
   if (!profileUser) {
+    const status = isAxiosError(profileError) ? profileError.response?.status : undefined;
+    const title = status === 404
+      ? 'User Not Found'
+      : status === 403
+        ? 'This profile is unavailable'
+        : isProfileError
+          ? 'Could not load profile'
+          : 'User Not Found';
+    const message = status === 404
+      ? `@${resolvedUsername} may not exist or may have been removed.`
+      : status === 403
+        ? 'This user has restricted access to their profile.'
+        : isProfileError
+          ? 'The profile service could not be reached. Check your connection and try again.'
+          : `The user "@${resolvedUsername}" may not exist.`;
+
     return (
       <div className="p-12 text-center bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
         <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
         <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-          {isProfileError ? 'Could not load profile' : 'User Not Found'}
+          {title}
         </h3>
         <p className="text-xs text-slate-400">
-          {isProfileError ? 'Check your connection and try again.' : `The user "@${resolvedUsername}" may not exist or has set their account to private.`}
+          {message}
         </p>
         {isProfileError && <button onClick={() => refetchProfile()} className="text-xs font-semibold text-brand-500 hover:underline">Try Again</button>}
+        <button onClick={() => navigate('/explore')} className="ml-3 text-xs font-semibold text-slate-500 hover:underline">Back to Explore</button>
       </div>
     );
   }
