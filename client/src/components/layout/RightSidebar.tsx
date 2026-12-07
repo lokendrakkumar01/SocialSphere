@@ -15,7 +15,9 @@ export const RightSidebar: React.FC = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [trending, setTrending] = useState<{ tag: string; count: number }[]>([]);
   const [suggested, setSuggested] = useState<User[]>([]);
-  const [followedMap, setFollowedMap] = useState<Record<string, boolean>>({});
+  const [followState, setFollowState] = useState<Record<string, 'following' | 'requested'>>({});
+  const [followBusy, setFollowBusy] = useState<Record<string, boolean>>({});
+  const [searchError, setSearchError] = useState(false);
   const navigate = useNavigate();
 
   // Load trending and suggested accounts
@@ -46,38 +48,60 @@ export const RightSidebar: React.FC = () => {
     if (!searchTerm.trim()) {
       setSearchResults({ users: [], hashtags: [] });
       setIsSearching(false);
+      setSearchError(false);
       return;
     }
 
+    const controller = new AbortController();
+    let active = true;
+    setSearchError(false);
     const timer = setTimeout(async () => {
-      setIsSearching(true);
+      if (active) setIsSearching(true);
       try {
-        const res = await api.get(`/search?q=${encodeURIComponent(searchTerm)}`);
-        if (res.data.success) {
+        const res = await api.get(`/search?q=${encodeURIComponent(searchTerm.trim())}`, { signal: controller.signal });
+        if (active && res.data.success) {
           setSearchResults(res.data.data);
         }
       } catch (err) {
-        console.error('Search error:', err);
+        if (active && !controller.signal.aborted) {
+          console.error('Search error:', err);
+          setSearchError(true);
+        }
       } finally {
-        setIsSearching(false);
+        if (active) setIsSearching(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchTerm]);
 
   const handleFollowToggle = async (userId: string) => {
-    const isCurrentlyFollowed = followedMap[userId];
+    if (followBusy[userId]) return;
+    const currentState = followState[userId];
+    setFollowBusy((prev) => ({ ...prev, [userId]: true }));
     try {
-      if (isCurrentlyFollowed) {
+      if (currentState) {
         await api.post(`/users/${userId}/unfollow`);
-        setFollowedMap((prev) => ({ ...prev, [userId]: false }));
+        setFollowState((prev) => {
+          const next = { ...prev };
+          delete next[userId];
+          return next;
+        });
       } else {
-        await api.post(`/users/${userId}/follow`);
-        setFollowedMap((prev) => ({ ...prev, [userId]: true }));
+        const response = await api.post(`/users/${userId}/follow`);
+        setFollowState((prev) => ({
+          ...prev,
+          [userId]: response.data.status === 'pending' ? 'requested' : 'following',
+        }));
       }
     } catch (err) {
       console.error('Follow error:', err);
+    } finally {
+      setFollowBusy((prev) => ({ ...prev, [userId]: false }));
     }
   };
 
@@ -101,6 +125,8 @@ export const RightSidebar: React.FC = () => {
           <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 z-50 space-y-3 animate-in fade-in zoom-in-95">
             {isSearching ? (
               <p className="text-xs text-slate-400 text-center py-2">Searching...</p>
+            ) : searchError ? (
+              <p className="text-xs text-rose-500 text-center py-2">Search failed. Please try again.</p>
             ) : searchResults.users.length === 0 && searchResults.hashtags.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-2">No results found</p>
             ) : (
@@ -165,7 +191,7 @@ export const RightSidebar: React.FC = () => {
           </div>
           <div className="space-y-2.5">
             {suggested.map((user) => {
-              const isFollowed = followedMap[user._id];
+              const state = followState[user._id];
               return (
                 <div key={user._id} className="flex items-center justify-between gap-2">
                   <NavLink
@@ -182,13 +208,14 @@ export const RightSidebar: React.FC = () => {
                   </NavLink>
                   <Button
                     size="sm"
-                    variant={isFollowed ? 'secondary' : 'primary'}
+                    variant={state ? 'secondary' : 'primary'}
                     onClick={() => handleFollowToggle(user._id)}
+                    disabled={followBusy[user._id]}
                     className="!py-1 !px-2.5 !text-[11px]"
                   >
-                    {isFollowed ? (
+                    {state ? (
                       <span className="flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Following
+                        <Check className="w-3 h-3" /> {state === 'requested' ? 'Requested' : 'Following'}
                       </span>
                     ) : (
                       'Follow'

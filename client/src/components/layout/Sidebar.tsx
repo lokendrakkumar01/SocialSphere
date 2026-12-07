@@ -13,11 +13,11 @@ import {
   Moon,
   Sun,
   LogOut,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Avatar } from '../common/Avatar';
+import { BrandMark } from '../common/BrandMark';
 
 interface SidebarProps {
   onOpenCreatePost: () => void;
@@ -67,9 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="space-y-6">
         {/* Brand Logo */}
         <NavLink to="/" className="flex items-center gap-3 px-3 py-1 group">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-600 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/25 group-hover:scale-105 transition-transform">
-            <Sparkles className="w-5 h-5" />
-          </div>
+          <BrandMark className="w-10 h-10 group-hover:scale-105 transition-transform" />
           <div>
             <h1 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-500 bg-clip-text text-transparent">
               SocialSphere

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
-  Sparkles,
   Lock,
   User,
   ArrowRight,
@@ -12,6 +11,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
+import { BrandMark } from '../components/common/BrandMark';
 
 export const LoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false }) => {
   const { login } = useAuth();
@@ -53,9 +53,7 @@ export const LoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false
         <div className="hidden md:flex flex-col justify-between p-8 lg:p-10 bg-gradient-to-br from-brand-950/60 via-slate-900/40 to-purple-950/40 border-r border-slate-800/60 relative">
           <div>
             <div className="flex items-center gap-3 mb-8">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-brand-500 via-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/30">
-                <Sparkles className="w-6 h-6" />
-              </div>
+              <BrandMark className="w-11 h-11" />
               <div>
                 <span className="text-xl font-black tracking-tight bg-gradient-to-r from-white via-slate-200 to-brand-400 bg-clip-text text-transparent">
                   SocialSphere
@@ -105,9 +103,7 @@ export const LoginPage: React.FC<{ adminOnly?: boolean }> = ({ adminOnly = false
         <div className="p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
           {/* Mobile Brand Header */}
           <div className="md:hidden text-center mb-6">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-500 to-purple-600 flex items-center justify-center text-white mx-auto mb-2 shadow-lg shadow-brand-500/25">
-              <Sparkles className="w-5 h-5" />
-            </div>
+            <BrandMark className="mx-auto mb-2 h-10 w-10" />
             <h1 className="text-xl font-extrabold text-white">SocialSphere</h1>
             <p className="text-xs text-slate-400">{adminOnly ? 'Administrator sign in' : 'Sign in to your account'}</p>
           </div>

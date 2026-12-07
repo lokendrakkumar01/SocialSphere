@@ -1,8 +1,9 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Sparkles, MessageSquare, Bell } from 'lucide-react';
+import { MessageSquare, Bell } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
+import { BrandMark } from '../common/BrandMark';
 
 interface NavbarProps {
   unreadMessagesCount?: number;
@@ -18,9 +19,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="md:hidden sticky top-0 z-40 bg-white/90 dark:bg-[#0b0f19]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 px-4 py-3 flex items-center justify-between">
       <NavLink to="/" className="flex items-center gap-2">
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-brand-500/25">
-          <Sparkles className="w-4 h-4" />
-        </div>
+        <BrandMark className="w-8 h-8" />
         <span className="text-lg font-black bg-gradient-to-r from-brand-600 to-indigo-500 bg-clip-text text-transparent">
           SocialSphere
         </span>

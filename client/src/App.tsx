@@ -12,17 +12,14 @@ import { SettingsPage } from './pages/SettingsPage';
 import { AdminPage } from './pages/AdminPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { BrandMark } from './components/common/BrandMark';
 
 /** Shown only when there is NO cached user and the backend is cold-starting */
 const WakingScreen: React.FC<{ waking: boolean }> = ({ waking }) => (
   <div className="min-h-screen bg-[#0b0f19] flex flex-col items-center justify-center text-white gap-6">
     {/* Logo */}
     <div className="flex items-center gap-3">
-      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-xl shadow-violet-500/30">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6">
-          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-        </svg>
-      </div>
+      <BrandMark className="w-12 h-12" />
       <div>
         <h1 className="text-2xl font-black tracking-tight">SocialSphere</h1>
         <p className="text-xs text-slate-400">PLATFORM V1.0</p>
