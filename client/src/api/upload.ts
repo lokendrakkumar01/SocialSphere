@@ -25,6 +25,11 @@ interface UploadSignature {
   maxFileSizeBytes: number;
 }
 
+// Cloudinary requires chunked requests for files larger than 100 MB. A 20 MiB
+// chunk follows its recommended default and keeps retries/weak mobile links manageable.
+const CLOUDINARY_CHUNK_THRESHOLD = 100 * 1024 * 1024;
+const CLOUDINARY_CHUNK_SIZE = 20 * 1024 * 1024;
+
 const allowedTypes = new Set([
   'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif',
   'video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'video/3gpp', 'video/3gpp2',
@@ -34,7 +39,7 @@ const allowedExtensions = new Set([
   'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'mp4', 'mov', 'webm', 'm4v', '3gp', '3g2',
 ]);
 
-function getUploadTimeoutMs(file: File): number {
+function getUploadTimeoutMs(file: Blob): number {
   const connection = typeof navigator === 'undefined'
     ? undefined
     : (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number } }).connection;
@@ -68,39 +73,52 @@ async function uploadSignedFile(
   signature: UploadSignature,
   onProgress: (loaded: number) => void,
 ): Promise<UploadedMedia> {
-  const form = new FormData();
-  form.append('file', file);
-  form.append('api_key', signature.apiKey);
-  form.append('timestamp', String(signature.timestamp));
-  form.append('folder', signature.folder);
-  form.append('signature', signature.signature);
-
-  form.append('allowed_formats', signature.allowedFormats);
-  form.append('overwrite', String(signature.overwrite));
-  form.append('public_id', signature.publicId);
-
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/auto/upload`;
+  const chunked = file.size > CLOUDINARY_CHUNK_THRESHOLD;
+  const chunkSize = chunked ? CLOUDINARY_CHUNK_SIZE : file.size;
+  const uploadId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   let data: any;
-  try {
-    ({ data } = await axios.post(
-      `https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/auto/upload`,
-      form,
-      {
-        // Large videos on mobile uplinks can need several minutes. Estimate a safe
-        // bounded timeout instead of failing every upload at the same 3-minute mark.
-        timeout: getUploadTimeoutMs(file),
-        onUploadProgress: (event) => onProgress(event.loaded),
-      },
-    ));
-  } catch (error) {
-    const detail = axios.isAxiosError(error)
-      ? error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
-        ? 'The upload is taking longer than your connection allows. Try a faster Wi-Fi connection or a smaller video, then retry.'
-        : error.response?.data?.error?.message || error.response?.data?.message || error.message
-      : error instanceof Error ? error.message : 'Upload failed';
-    throw new Error(detail);
+
+  const uploadChunk = async (start: number, end: number): Promise<any> => {
+    const part = file.slice(start, end);
+    const form = new FormData();
+    form.append('file', part, file.name);
+    form.append('api_key', signature.apiKey);
+    form.append('timestamp', String(signature.timestamp));
+    form.append('folder', signature.folder);
+    form.append('signature', signature.signature);
+    form.append('allowed_formats', signature.allowedFormats);
+    form.append('overwrite', String(signature.overwrite));
+    form.append('public_id', signature.publicId);
+
+    try {
+      const response = await axios.post(endpoint, form, {
+        timeout: getUploadTimeoutMs(part),
+        headers: chunked ? {
+          'X-Unique-Upload-Id': uploadId,
+          'Content-Range': `bytes ${start}-${end - 1}/${file.size}`,
+        } : undefined,
+        onUploadProgress: (event) => onProgress(Math.min(file.size, start + event.loaded)),
+      });
+      return response.data;
+    } catch (error) {
+      const detail = axios.isAxiosError(error)
+        ? error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+          ? 'This video chunk timed out. Check your connection and retry the upload.'
+          : error.response?.data?.error?.message || error.response?.data?.message || error.message
+        : error instanceof Error ? error.message : 'Upload failed';
+      throw new Error(detail);
+    }
+  };
+
+  for (let start = 0; start < file.size; start += chunkSize) {
+    const end = Math.min(start + chunkSize, file.size);
+    data = await uploadChunk(start, end);
   }
 
-  if (!data.secure_url) throw new Error('Cloudinary did not return a media URL.');
+  if (!data?.secure_url) throw new Error('Cloudinary did not return a media URL.');
   return {
     url: data.secure_url,
     type: data.resource_type === 'video' ? 'video' : 'image',

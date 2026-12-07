@@ -186,7 +186,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({ isOpen, onClos
             Publish
           </Button>
         </div>
-        {isUploading && <p className="text-[11px] text-slate-400">Up to 3 files upload at once for a faster, stable upload. You can add up to 20 photos or videos per post; keep this screen open.</p>}
+        {isUploading && <p className="text-[11px] text-slate-400">Up to 3 files upload at once. Videos up to 500 MB are sent in chunks; upload time depends on your connection. Keep this screen open.</p>}
       </form>
     </Modal>
   );

@@ -33,7 +33,7 @@ services:
       - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY:-}
       - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET:-}
       - UPLOAD_DIR=uploads
-      - MAX_FILE_SIZE_MB=50
+      - MAX_FILE_SIZE_MB=500
     depends_on:
       - mongodb
     volumes:
