@@ -8,18 +8,54 @@ import { Avatar } from '../common/Avatar';
 import { StoryViewerModal } from './StoryViewerModal';
 import { CreateStoryModal } from './CreateStoryModal';
 
+type CachedStories = { savedAt: number; data: StoryGroup[] };
+
+function readCachedStories(key: string | null): CachedStories | undefined {
+  if (!key) return undefined;
+  try {
+    const cached = localStorage.getItem(key);
+    if (!cached) return undefined;
+    const parsed = JSON.parse(cached) as CachedStories;
+    if (!Array.isArray(parsed.data)) return undefined;
+    const now = Date.now();
+    return {
+      ...parsed,
+      data: parsed.data
+        .map((group) => ({
+          ...group,
+          stories: group.stories.filter((story) => Date.parse(story.expiresAt) > now),
+        }))
+        .filter((group) => group.stories.length > 0),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export const StoryBar: React.FC = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedGroupIndex, setSelectedGroupIndex] = useState<number | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const storyCacheKey = user?._id ? `socialsphere_stories_v1_${user._id}` : null;
+  const cachedStories = readCachedStories(storyCacheKey);
 
-  const { data: storyGroups = [], isLoading } = useQuery<StoryGroup[]>({
-    queryKey: ['stories'],
+  const { data: storyGroups = [] } = useQuery<StoryGroup[]>({
+    queryKey: ['stories', user?._id ?? 'guest'],
     queryFn: async () => {
       const res = await api.get('/stories/feed');
-      return res.data.data;
+      const freshStories = res.data.data as StoryGroup[];
+      if (storyCacheKey) {
+        try {
+          localStorage.setItem(storyCacheKey, JSON.stringify({ savedAt: Date.now(), data: freshStories }));
+        } catch {
+          // Storage is only a first-paint optimization; the API remains authoritative.
+        }
+      }
+      return freshStories;
     },
+    initialData: cachedStories?.data,
+    initialDataUpdatedAt: cachedStories?.savedAt,
   });
 
   // Refresh the visible story row at the next expiry even if the page stays open.
