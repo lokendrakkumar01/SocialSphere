@@ -13,7 +13,7 @@ interface PostDetailModalProps {
 }
 
 export const PostDetailModal: React.FC<PostDetailModalProps> = ({ postId, isOpen, onClose }) => {
-  const { data: post, isLoading } = useQuery<Post>({
+  const { data: post, isLoading, isError, refetch, isFetching } = useQuery<Post>({
     queryKey: ['post', postId],
     queryFn: async () => {
       const res = await api.get(`/posts/${postId}`);
@@ -24,8 +24,17 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({ postId, isOpen
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Post Discussion" maxWidth="lg">
-      {isLoading || !post ? (
+      {isLoading && !post ? (
         <div className="py-12 text-center text-xs text-slate-400">Loading post...</div>
+      ) : isError && !post ? (
+        <div className="space-y-3 py-10 text-center">
+          <p className="text-sm text-slate-500">Could not load this post.</p>
+          <button onClick={() => refetch()} disabled={isFetching} className="text-xs font-bold text-brand-500 disabled:opacity-50">
+            {isFetching ? 'Retrying…' : 'Try again'}
+          </button>
+        </div>
+      ) : !post ? (
+        <div className="py-10 text-center text-xs text-slate-400">This post is unavailable.</div>
       ) : (
         <div className="space-y-4">
           {/* Post Header */}

@@ -69,6 +69,7 @@ export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
   const [likesCounts, setLikesCounts] = useState<Record<string, number>>({});
   const [activeModalPostId, setActiveModalPostId] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState('');
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
 
   // Filter video posts
@@ -119,6 +120,32 @@ export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
       setLikedPosts((prev) => ({ ...prev, [post._id]: isLiked }));
       setLikesCounts((prev) => ({ ...prev, [post._id]: currentCount }));
     }
+  };
+
+  const handleShare = async (post: Post) => {
+    const shareUrl = new URL(`/posts/${post._id}`, window.location.origin).toString();
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Video by ${post.author.displayName}`,
+          text: post.content || `Watch ${post.author.displayName}'s video on SocialSphere`,
+          url: shareUrl,
+        });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard is unavailable');
+      await navigator.clipboard.writeText(shareUrl);
+      setShareNotice('Reel link copied');
+    } catch {
+      window.prompt('Copy this Reel link', shareUrl);
+      setShareNotice('Share link opened for copying');
+    }
+    window.setTimeout(() => setShareNotice(''), 2500);
   };
 
   if (videoPosts.length === 0) {
@@ -197,17 +224,8 @@ export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
 
               {/* Share */}
               <button
-                onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({
-                      title: `Video by ${post.author.displayName}`,
-                      url: window.location.href,
-                    });
-                  } else {
-                    navigator.clipboard.writeText(window.location.origin + `/posts/${post._id}`);
-                    alert('Video link copied!');
-                  }
-                }}
+                onClick={() => void handleShare(post)}
+                aria-label={`Share ${post.author.displayName}'s Reel`}
                 className="flex flex-col items-center gap-1"
               >
                 <div className="p-3 bg-black/40 hover:bg-black/60 text-white rounded-full backdrop-blur-md transition-colors">
@@ -215,6 +233,7 @@ export const ShortVideoFeed: React.FC<ShortVideoFeedProps> = ({ posts }) => {
                 </div>
                 <span className="text-[11px] font-bold drop-shadow">{post.sharesCount || 0}</span>
               </button>
+              {shareNotice && <span role="status" className="absolute right-0 top-[-2.5rem] whitespace-nowrap rounded-lg bg-black/80 px-2.5 py-1.5 text-[10px] text-white">{shareNotice}</span>}
             </div>
 
             {/* Bottom Caption Overlay */}

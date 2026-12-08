@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Heart, Reply, Trash2, Send, CornerDownRight } from 'lucide-react';
+import { Heart, Reply, Trash2, Send, CornerDownRight, Loader2 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Comment } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -17,7 +17,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ postId }) => {
   const [commentText, setCommentText] = useState('');
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null);
 
-  const { data: comments = [], isLoading } = useQuery<Comment[]>({
+  const { data: comments = [], isLoading, isError, refetch, isFetching } = useQuery<Comment[]>({
     queryKey: ['comments', postId],
     queryFn: async () => {
       const res = await api.get(`/comments/post/${postId}`);
@@ -38,6 +38,9 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ postId }) => {
       setReplyingTo(null);
       queryClient.invalidateQueries({ queryKey: ['comments', postId] });
       queryClient.invalidateQueries({ queryKey: ['feed'] });
+      queryClient.invalidateQueries({ queryKey: ['reels'] });
+      queryClient.invalidateQueries({ queryKey: ['explore'] });
+      queryClient.invalidateQueries({ queryKey: ['post', postId] });
     },
   });
 
@@ -115,18 +118,29 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ postId }) => {
             <button
               type="submit"
               disabled={!commentText.trim() || addCommentMutation.isPending}
+              aria-label={addCommentMutation.isPending ? 'Sending comment' : 'Send comment'}
               className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-brand-500 hover:text-brand-600 disabled:opacity-40"
             >
-              <Send className="w-4 h-4" />
+              {addCommentMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </button>
           </div>
         </div>
+        {addCommentMutation.isError && (
+          <p role="alert" className="text-xs text-rose-500">Comment was not sent. Check your connection and try again.</p>
+        )}
       </form>
 
       {/* Comments List */}
       <div className="space-y-3 pt-2">
         {isLoading ? (
           <p className="text-xs text-slate-400 text-center py-4">Loading comments...</p>
+        ) : isError ? (
+          <div className="space-y-2 py-4 text-center">
+            <p className="text-xs text-rose-500">Could not load comments.</p>
+            <button onClick={() => refetch()} disabled={isFetching} className="text-xs font-bold text-brand-500 disabled:opacity-50">
+              {isFetching ? 'Retrying…' : 'Try again'}
+            </button>
+          </div>
         ) : topLevelComments.length === 0 ? (
           <p className="text-xs text-slate-400 text-center py-4">No comments yet. Be the first to reply!</p>
         ) : (
